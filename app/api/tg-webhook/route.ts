@@ -154,11 +154,11 @@ export async function POST(request: Request) {
     if (!post) return NextResponse.json({ success: true, msg: 'Not a valid post' });
 
     const content = post.text || post.caption || '';
-    const match = content.match(/#([a-zA-Z0-9_-]+)-ep(\d+)/i);
+    const match = content.match(/(?:#([a-zA-Z0-9_-]+)|\b(vid-[a-zA-Z0-9_-]+))-ep(\d+)/i);
     if (!match) return NextResponse.json({ success: true, msg: 'No auto-link tag found' });
 
-    const movieId = match[1];
-    const epNumber = parseInt(match[2], 10);
+    const movieId = match[1] || match[2];
+    const epNumber = parseInt(match[3], 10);
 
     let tgLink = '';
     if (post.chat.username) {
@@ -171,48 +171,65 @@ export async function POST(request: Request) {
     const showRef = doc(db, "Shows", movieId);
     const showSnap = await getDoc(showRef);
     
-    if (showSnap.exists()) {
-      let show = showSnap.data() as any;
+    if (!showSnap.exists()) {
+      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `⚠️ Auto-Link မဝင်ပါ: ဇာတ်ကား ID [${movieId}] ကို Database တွင် ရှာမတွေ့ပါ။` })
+      });
+      return NextResponse.json({ success: true });
+    }
 
-      if (show.episodes && show.episodes[epNumber - 1]) {
-        const ep = show.episodes[epNumber - 1];
-        if (!ep.links) ep.links = [];
-        
-        const alreadyExists = ep.links.some((l: any) => l.url === tgLink);
-        if (!alreadyExists) {
-          ep.links.push({ platform: 'Telegram', url: tgLink });
-          show.updatedAt = new Date().toISOString();
-          await setDoc(showRef, show);
+    let show = showSnap.data() as any;
 
-          // SiteData/latestShows ၏ အပေါ်ဆုံးသို့ ဤဇာတ်ကားကို Auto ရွှေ့သိမ်းပေးမည်
-          try {
-            const latestRef = doc(db, "SiteData", "latestShows");
-            const latestSnap = await getDoc(latestRef);
-            if (latestSnap.exists() && Array.isArray(latestSnap.data().data) && latestSnap.data().data.length > 0) {
-              const currentLatest = latestSnap.data().data as any[];
-              const liteShow = {
-                id: show.id || movieId,
-                title_en: show.title_en || '',
-                title_mm: show.title_mm || '',
-                image: show.image || '',
-                category: show.category || 'All',
-                description: '',
-                totalEpisodes: show.totalEpisodes ?? show.episodes.length,
-                pointsPerEp: show.pointsPerEp ?? 20,
-                episodes: [],
-                updatedAt: show.updatedAt,
-                isLite: true
-              };
-              const updatedLatest = [liteShow, ...currentLatest.filter((s: any) => s.id !== liteShow.id)].slice(0, 10);
-              await setDoc(latestRef, { data: updatedLatest });
-            }
-          } catch (latestErr) {
-            console.error("Update latestShows error:", latestErr);
-          }
+    if (!show.episodes || !show.episodes[epNumber - 1]) {
+      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `⚠️ Auto-Link မဝင်ပါ: [${show.title_mm || show.title_en || movieId}] တွင် EP ${epNumber} အကွက် မဖန်တီးရသေးပါ။ (လက်ရှိ အပိုင်း: ${show.episodes?.length || 0})` })
+      });
+      return NextResponse.json({ success: true });
+    }
 
-          console.log(`Auto-linked ${movieId} Episode ${epNumber} successfully`);
+    const ep = show.episodes[epNumber - 1];
+    if (!ep.links) ep.links = [];
+    
+    const alreadyExists = ep.links.some((l: any) => l.url === tgLink);
+    if (!alreadyExists) {
+      ep.links.push({ platform: 'Telegram', url: tgLink });
+      show.updatedAt = new Date().toISOString();
+      await setDoc(showRef, show);
+
+      // SiteData/latestShows ၏ အပေါ်ဆုံးသို့ ဤဇာတ်ကားကို Auto ရွှေ့သိမ်းပေးမည်
+      try {
+        const latestRef = doc(db, "SiteData", "latestShows");
+        const latestSnap = await getDoc(latestRef);
+        if (latestSnap.exists() && Array.isArray(latestSnap.data().data) && latestSnap.data().data.length > 0) {
+          const currentLatest = latestSnap.data().data as any[];
+          const liteShow = {
+            id: show.id || movieId,
+            title_en: show.title_en || '',
+            title_mm: show.title_mm || '',
+            image: show.image || '',
+            category: show.category || 'All',
+            description: '',
+            totalEpisodes: show.totalEpisodes ?? show.episodes.length,
+            pointsPerEp: show.pointsPerEp ?? 20,
+            episodes: [],
+            updatedAt: show.updatedAt,
+            isLite: true
+          };
+          const updatedLatest = [liteShow, ...currentLatest.filter((s: any) => s.id !== liteShow.id)].slice(0, 10);
+          await setDoc(latestRef, { data: updatedLatest });
         }
+      } catch (latestErr) {
+        console.error("Update latestShows error:", latestErr);
       }
+
+      await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Auto-Link ဝင်ပြီး: [${show.title_mm || show.title_en || movieId}] - EP ${epNumber}` })
+      });
+
+      console.log(`Auto-linked ${movieId} Episode ${epNumber} successfully`);
     }
 
     return NextResponse.json({ success: true });
