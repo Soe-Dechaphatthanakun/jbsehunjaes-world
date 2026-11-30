@@ -330,7 +330,7 @@ export default function SweetieWorldApp() {
     return null;
   };
 
-  const handleSelectShow = async (item: VideoCardData) => {
+ const handleSelectShow = async (item: VideoCardData) => {
     if (!item.isLite) {
       setSelectedShow(item);
       return;
@@ -351,6 +351,34 @@ export default function SweetieWorldApp() {
     } catch (error) {
       console.error("Fetch show detail error:", error);
     }
+  };
+
+  const handleEditShow = async (s: VideoCardData) => {
+    let targetShow = s;
+    if (s.isLite) {
+      const cached = showDetailCacheRef.current[s.id];
+      if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
+        targetShow = cached.show;
+      } else {
+        try {
+          const snap = await getDoc(doc(db, "Shows", s.id));
+          if (snap.exists()) {
+            targetShow = snap.data() as VideoCardData;
+            showDetailCacheRef.current[s.id] = { show: targetShow, timestamp: Date.now() };
+            setShows(prev => prev.map(x => (x.id === targetShow.id ? targetShow : x)));
+          }
+        } catch (error) {
+          console.error("Fetch show for edit error:", error);
+          showToast("ဇာတ်ကားအချက်အလက် ဆွဲယူရာတွင် အမှားအယွင်းရှိနေပါသည်။");
+          return;
+        }
+      }
+    }
+    setAdminActiveTab('upload');
+    setEditingShowId(targetShow.id);
+    setNewVideo(targetShow);
+    setEpCount(targetShow.totalEpisodes ?? targetShow.episodes?.length ?? 0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // NEW: Admin Content Summary States (Upgraded for Edit)
@@ -3905,10 +3933,7 @@ export default function SweetieWorldApp() {
                             <p className="text-xs text-zinc-500">{s.totalEpisodes} Episodes</p>
                          </div>
                          <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-zinc-800">
-                           <button onClick={() => {
-                             setAdminActiveTab('upload');
-                             setEditingShowId(s.id); setNewVideo(s); setEpCount(s.totalEpisodes); window.scrollTo({top:0, behavior: 'smooth'});
-                           }} className="bg-blue-900/50 text-blue-300 px-3 py-1.5 rounded text-xs font-bold hover:bg-blue-900 transition-all flex items-center gap-1 shadow-[0_4px_0_#1e3a8a] active:shadow-none active:translate-y-1"><Edit className="w-3 h-3"/> Edit</button>
+                           <button onClick={() => handleEditShow(s)} className="bg-blue-900/50 text-blue-300 px-3 py-1.5 rounded text-xs font-bold hover:bg-blue-900 transition-all flex items-center gap-1 shadow-[0_4px_0_#1e3a8a] active:shadow-none active:translate-y-1"><Edit className="w-3 h-3"/> Edit</button>
                            <button onClick={() => setConfirmModal({
     message: t.confirmDelDesc,
     onConfirm: () => { 
