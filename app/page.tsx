@@ -766,6 +766,59 @@ export default function SweetieWorldApp() {
   
   const [bulkDeleteDateFrom, setBulkDeleteDateFrom] = useState('');
   const [bulkDeleteDateTo, setBulkDeleteDateTo] = useState('');
+  const [bulkDeleteRecords, setBulkDeleteRecords] = useState<PointRequest[]>([]);
+  const [isLoadingBulkDelete, setIsLoadingBulkDelete] = useState(false);
+  const [isLoadingAllHistory, setIsLoadingAllHistory] = useState(false);
+
+  const handleLoadAllHistory = async () => {
+    setIsLoadingAllHistory(true);
+    try {
+      const snap = await getDocs(query(collection(db, "PointRequests"), orderBy("date", "desc")));
+      setPointRequests(snap.docs.map(d => d.data() as PointRequest));
+      setBulkDeleteDateFrom('');
+      setBulkDeleteDateTo('');
+      setHistoryPage(1);
+      showToast(`ငွေသွင်းမှတ်တမ်း စုစုပေါင်း (${snap.docs.length}) ခု ဆွဲယူပြီးပါပြီ။`);
+    } catch (error) {
+      console.error("Load all history error:", error);
+      showToast("မှတ်တမ်းအားလုံး ဆွဲယူရာတွင် အမှားအယွင်းရှိနေပါသည်။");
+    } finally {
+      setIsLoadingAllHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!bulkDeleteDateFrom || !bulkDeleteDateTo) {
+      setBulkDeleteRecords([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setIsLoadingBulkDelete(true);
+      try {
+        const [sy, sm, sd] = bulkDeleteDateFrom.split('-').map(Number);
+        const [ey, em, ed] = bulkDeleteDateTo.split('-').map(Number);
+        const fromD = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+        const toD = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+
+        const q = query(
+          collection(db, "PointRequests"),
+          where("date", ">=", fromD.toISOString()),
+          where("date", "<=", toD.toISOString())
+        );
+        const snap = await getDocs(q);
+        const results = snap.docs
+          .map(d => d.data() as PointRequest)
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        setBulkDeleteRecords(results);
+        setHistoryPage(1);
+      } catch (err) {
+        console.error("Bulk delete date fetch error:", err);
+      } finally {
+        setIsLoadingBulkDelete(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [bulkDeleteDateFrom, bulkDeleteDateTo]);
   
   const [adminLogBulkDateFrom, setAdminLogBulkDateFrom] = useState('');
   const [adminLogBulkDateTo, setAdminLogBulkDateTo] = useState('');
@@ -1792,12 +1845,7 @@ export default function SweetieWorldApp() {
   // ==========================================
   // 5. COMPUTED VARIABLES
   // ==========================================
-  const recordsToDelete = (bulkDeleteDateFrom && bulkDeleteDateTo) ? pointRequests.filter(r => {
-    const reqD = new Date(r.date).getTime();
-    const fromD = new Date(bulkDeleteDateFrom); fromD.setHours(0, 0, 0, 0);
-    const toD = new Date(bulkDeleteDateTo); toD.setHours(23, 59, 59, 999);
-    return reqD >= fromD.getTime() && reqD <= toD.getTime();
-  }) : [];
+  const recordsToDelete = (bulkDeleteDateFrom && bulkDeleteDateTo) ? bulkDeleteRecords : [];
 
   const logsToDelete = (adminLogBulkDateFrom && adminLogBulkDateTo) ? adminLogs.filter(l => {
     const logD = new Date(l.date).getTime();
@@ -1885,7 +1933,8 @@ export default function SweetieWorldApp() {
   const adminPendingPoints = pointRequests.filter(p => p.status === 'pending');
   const adminFilteredPoints = adminPendingPoints.filter(p => p.username.toLowerCase().includes(adminPointSearch.toLowerCase()) || p.idCode.toLowerCase().includes(adminPointSearch.toLowerCase()));
 
-  const adminFilteredHistory = pointRequests.filter(r => r.username.toLowerCase().includes(adminHistorySearch.toLowerCase()) || r.idCode.toLowerCase().includes(adminHistorySearch.toLowerCase()));
+  const historySource = (bulkDeleteDateFrom && bulkDeleteDateTo) ? bulkDeleteRecords : pointRequests;
+  const adminFilteredHistory = historySource.filter(r => r.username.toLowerCase().includes(adminHistorySearch.toLowerCase()) || r.idCode.toLowerCase().includes(adminHistorySearch.toLowerCase()));
   const paginatedHistory = adminFilteredHistory.slice((historyPage - 1) * historyPerPage, historyPage * historyPerPage);
 
   const adminFilteredLogs = adminLogs.filter(l => l.adminName.toLowerCase().includes(adminLogSearch.toLowerCase()) || l.targetUser.toLowerCase().includes(adminLogSearch.toLowerCase()) || l.action.toLowerCase().includes(adminLogSearch.toLowerCase()));
@@ -2822,11 +2871,16 @@ export default function SweetieWorldApp() {
 
             {adminActiveTab === 'history' && (
               <div className="animate-fade-in space-y-6">
-                <div className="flex justify-between items-center mb-4">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                   <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabHistory}</h3>
-                  <button onClick={handleExportCSV} className="flex items-center gap-1.5 text-xs bg-emerald-900/40 border border-emerald-700/50 hover:border-emerald-400 text-emerald-400 px-3 py-2 rounded-lg transition shadow-lg">
-                      <FileSpreadsheet className="w-4 h-4" /> {lang === 'en' ? 'Export CSV' : 'Excel ဆွဲချမည်'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button onClick={handleLoadAllHistory} disabled={isLoadingAllHistory} className="flex items-center gap-1.5 text-xs bg-blue-900/40 border border-blue-700/50 hover:border-blue-400 text-blue-300 px-3 py-2 rounded-lg transition shadow-lg disabled:opacity-50 font-bold">
+                        <RefreshCw className={`w-4 h-4 ${isLoadingAllHistory ? 'animate-spin' : ''}`} /> {isLoadingAllHistory ? 'Loading...' : (lang === 'en' ? 'Load All History' : 'မှတ်တမ်းအားလုံးကြည့်မည်')}
+                    </button>
+                    <button onClick={handleExportCSV} className="flex items-center gap-1.5 text-xs bg-emerald-900/40 border border-emerald-700/50 hover:border-emerald-400 text-emerald-400 px-3 py-2 rounded-lg transition shadow-lg">
+                        <FileSpreadsheet className="w-4 h-4" /> {lang === 'en' ? 'Export CSV' : 'Excel ဆွဲချမည်'}
+                    </button>
+                  </div>
                 </div>
                 <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 font-sans">
                   
@@ -2858,21 +2912,30 @@ export default function SweetieWorldApp() {
                     {(bulkDeleteDateFrom && bulkDeleteDateTo) && (
                        <div className="flex items-center gap-4 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
                          <span className="text-sm font-bold text-red-300 bg-red-900/30 px-3 py-1.5 rounded-lg border border-red-900/50">
-                           {recordsToDelete.length} records found
+                           {isLoadingBulkDelete ? 'Loading...' : `${recordsToDelete.length} records found`}
                          </span>
                          <button 
-                           disabled={recordsToDelete.length === 0}
+                           disabled={isLoadingBulkDelete || recordsToDelete.length === 0}
                            onClick={() => {
                              setConfirmModal({
                                message: `Are you sure you want to delete ${recordsToDelete.length} records? This action cannot be undone.`,
                                onConfirm: async () => {
                                  await Promise.all(recordsToDelete.map(r => deleteDoc(doc(db, "PointRequests", r.id))));
+                                 const providerDeltas: Record<string, { count: number; amount: number }> = {};
                                  for (const r of recordsToDelete) {
                                    if (r.status === 'approved') {
-                                     await updatePointStats(r.provider, -1, -(Number(r.amount) || 0));
+                                     const prov = r.provider || 'Unknown';
+                                     if (!providerDeltas[prov]) providerDeltas[prov] = { count: 0, amount: 0 };
+                                     providerDeltas[prov].count += 1;
+                                     providerDeltas[prov].amount += Number(r.amount) || 0;
                                    }
                                  }
-                                 setPointRequests(prev => prev.filter(r => !recordsToDelete.includes(r)));
+                                 for (const [prov, delta] of Object.entries(providerDeltas)) {
+                                   await updatePointStats(prov, -delta.count, -delta.amount);
+                                 }
+                                 const deletedIds = new Set(recordsToDelete.map(r => r.id));
+                                 setPointRequests(prev => prev.filter(r => !deletedIds.has(r.id)));
+                                 setBulkDeleteRecords([]);
                                  setBulkDeleteDateFrom('');
                                  setBulkDeleteDateTo('');
                                  showToast(`${recordsToDelete.length} records deleted.`);
@@ -3031,6 +3094,7 @@ export default function SweetieWorldApp() {
                                      onConfirm: () => {
                                        deleteDoc(doc(db, "PointRequests", req.id)).then(() => {
                                            setPointRequests(prev => prev.filter(p => p.id !== req.id));
+                                           setBulkDeleteRecords(prev => prev.filter(p => p.id !== req.id));
                                            if (req.status === 'approved') {
                                               updatePointStats(req.provider, -1, -(Number(req.amount) || 0));
                                            }
