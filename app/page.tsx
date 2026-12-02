@@ -36,7 +36,7 @@ const secondaryAuth = getAuth(secondaryApp);
 // INTERFACES & TYPES
 // ------------------------------------------------------------------
 interface EpLink { platform: string; url: string; }
-interface EpisodeData { epLabel: string; links: EpLink[]; releaseDateRaw?: string; releaseDate: string; isVipOnly?: boolean; }
+interface EpisodeData { epLabel: string; links: EpLink[]; releaseDateRaw?: string; releaseDate: string; isVipOnly?: boolean; vipLabel?: string; vipPoints?: number; }
 interface VideoCardData { id: string; title_en: string; title_mm: string; image: string; category: string; description: string; totalEpisodes: number; pointsPerEp: number; episodes: EpisodeData[]; vipTelegramLink?: string; seriesType?: 'long' | 'mini'; updatedAt?: string; searchKeywords?: string[]; isLite?: boolean; }
 
 // History tracking for usage and admin bonuses
@@ -1837,9 +1837,19 @@ export default function SweetieWorldApp() {
      }
   };
 
+  const getEpPoints = (show: VideoCardData, ep: EpisodeData) => {
+    if (ep.isVipOnly && ep.vipPoints !== undefined && ep.vipPoints !== null && String(ep.vipPoints) !== '') {
+      return Math.max(0, Number(ep.vipPoints) || 0);
+    }
+    return show.pointsPerEp !== undefined && show.pointsPerEp !== null ? Number(show.pointsPerEp) : 20;
+  };
+
   const getRequiredPoints = (show: VideoCardData) => {
-    const chargeableCount = show.episodes.filter(ep => !ep.links || ep.links.length === 0 || ep.isVipOnly).length;
-    return chargeableCount * (Number(show.pointsPerEp) ?? 20);
+    return show.episodes.reduce((total, ep) => {
+      const isChargeable = !ep.links || ep.links.length === 0 || ep.isVipOnly;
+      if (!isChargeable) return total;
+      return total + getEpPoints(show, ep);
+    }, 0);
   };
 
   // ==========================================
@@ -3764,14 +3774,59 @@ export default function SweetieWorldApp() {
                               </div>
                             </div>
 
-                            <label className="flex items-center gap-1.5 cursor-pointer bg-purple-900/30 border border-purple-500/50 px-3 py-2 rounded">
-                               <input type="checkbox" checked={ep.isVipOnly || false} onChange={e => {
-                                   const eps = [...newVideo.episodes!];
-                                   eps[idx].isVipOnly = e.target.checked;
-                                   setNewVideo({...newVideo, episodes: eps});
-                               }} className="accent-purple-500 w-3 h-3 cursor-pointer" />
-                               <span className="text-purple-300 text-[10px] font-bold uppercase">VIP Only</span>
-                            </label>
+                           <div className="flex flex-wrap items-center gap-2">
+                              <label className="flex items-center gap-1.5 cursor-pointer bg-purple-900/30 border border-purple-500/50 px-3 py-2 rounded">
+                                 <input type="checkbox" checked={ep.isVipOnly || false} onChange={e => {
+                                     const eps = [...newVideo.episodes!];
+                                     eps[idx].isVipOnly = e.target.checked;
+                                     if (!e.target.checked) {
+                                       delete eps[idx].vipLabel;
+                                       delete eps[idx].vipPoints;
+                                     }
+                                     setNewVideo({...newVideo, episodes: eps});
+                                 }} className="accent-purple-500 w-3 h-3 cursor-pointer" />
+                                 <span className="text-purple-300 text-[10px] font-bold uppercase">VIP Only</span>
+                              </label>
+                              {ep.isVipOnly && (
+                                <>
+                                  <input
+                                    type="text"
+                                    placeholder="VIP Only (စာသားပြောင်းရန်...)"
+                                    value={ep.vipLabel || ''}
+                                    onChange={e => {
+                                      const eps = [...newVideo.episodes!];
+                                      const val = e.target.value;
+                                      if (val) eps[idx].vipLabel = val;
+                                      else delete eps[idx].vipLabel;
+                                      setNewVideo({...newVideo, episodes: eps});
+                                    }}
+                                    className={`px-2.5 py-2 rounded text-xs w-44 outline-none border ${
+                                      ep.vipLabel && ep.vipLabel.trim() !== '' && ep.vipLabel.trim().toLowerCase() !== 'vip only'
+                                        ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-200 focus:border-emerald-400'
+                                        : 'bg-zinc-900 border-purple-500/40 text-white focus:border-purple-400'
+                                    }`}
+                                  />
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    placeholder={`PTS (${newVideo.pointsPerEp ?? 20})`}
+                                    value={ep.vipPoints ?? ''}
+                                    onChange={e => {
+                                      const eps = [...newVideo.episodes!];
+                                      const val = e.target.value;
+                                      if (val === '') delete eps[idx].vipPoints;
+                                      else eps[idx].vipPoints = Math.max(0, Number(val));
+                                      setNewVideo({...newVideo, episodes: eps});
+                                    }}
+                                    className={`px-2.5 py-2 rounded text-xs w-28 outline-none border ${
+                                      ep.vipPoints !== undefined
+                                        ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-200 focus:border-emerald-400'
+                                        : 'bg-zinc-900 border-zinc-700 text-white focus:border-[#fcd385]'
+                                    }`}
+                                  />
+                                </>
+                              )}
+                            </div>
 
                             <button onClick={() => {
     const eps = [...newVideo.episodes!];
@@ -4396,10 +4451,14 @@ export default function SweetieWorldApp() {
                  
                  {/* RECREATED EXACT EPISODE GRID FROM SCREENSHOT */}
 			<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                   {selectedShow.episodes.map((ep, idx) => {
+			{selectedShow.episodes.map((ep, idx) => {
                       const isReleased = ep.links && ep.links.length > 0;
                       const isVipOnly = ep.isVipOnly;
                       const isLongSeries = selectedShow.seriesType !== 'mini';
+                      const customVipText = (ep.vipLabel || '').trim();
+                      const isCustomVipLabel = Boolean(isVipOnly && customVipText && customVipText.toLowerCase() !== 'vip only');
+                      const vipDisplayText = customVipText || 'VIP Only';
+                      const epCost = getEpPoints(selectedShow, ep);
                       
                       const isVipUnlocked = isLongSeries 
                           ? currentUser?.unlockedShows?.includes(selectedShow.id)
@@ -4413,8 +4472,26 @@ export default function SweetieWorldApp() {
                              if (!currentUser) { setAuthMode('login'); setAuthModalOpen(true); return; }
 
                              if (isVipOnly && !isVipUnlocked) {
-                                if (isLongSeries) setVipModalShow(selectedShow);
-                                else setMiniVipModalShow({show: selectedShow, ep, epIndex: idx});
+                                if (isLongSeries) {
+                                  setVipModalShow(selectedShow);
+                                } else if (epCost === 0) {
+                                  const epKey = `${selectedShow.id}_${idx}`;
+                                  const token = Math.random().toString(36).substring(2, 12);
+                                  await setDoc(doc(db, "Users", currentUser.username), {
+                                    unlockedEpisodes: arrayUnion(epKey),
+                                    tgToken: token,
+                                    tgShow: selectedShow.id,
+                                    tgEp: idx
+                                  }, { merge: true });
+                                  const updatedEps = Array.from(new Set([...(currentUser.unlockedEpisodes || []), epKey]));
+                                  const updatedUser = { ...currentUser, unlockedEpisodes: updatedEps };
+                                  setCurrentUser(updatedUser);
+                                  setUsers(prev => prev.map(u => u.username === updatedUser.username ? updatedUser : u));
+                                  const botUsername = "Jbsehunjae_vip_bot";
+                                  window.location.href = `https://t.me/${botUsername}?start=${token}`;
+                                } else {
+                                  setMiniVipModalShow({show: selectedShow, ep, epIndex: idx});
+                                }
                                 return;
                              }
 
@@ -4449,6 +4526,8 @@ export default function SweetieWorldApp() {
                               ? 'bg-gradient-to-b from-[#2b1414] via-[#1b0c0c] to-[#110707] border-[#fcd385]/30 hover:border-[#fcd385]/70 text-white shadow-[0_6px_0_#0d0404,0_10px_20px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#0d0404,inset_0_2px_6px_rgba(0,0,0,0.8)]'
                               : isVipUnlocked
                               ? 'bg-gradient-to-b from-[#302412] via-[#1f170b] to-[#120d06] border-[#fcd385]/40 hover:border-[#fcd385] text-white shadow-[0_6px_0_#140d04,0_10px_20px_rgba(252,211,133,0.18),inset_0_1px_1px_rgba(255,255,255,0.22)] active:shadow-[0_2px_0_#140d04,inset_0_2px_6px_rgba(0,0,0,0.8)]'
+                              : isCustomVipLabel
+                              ? 'bg-gradient-to-b from-[#0d3321] via-[#072115] to-[#04120b] border-emerald-400/35 hover:border-emerald-400/75 text-white shadow-[0_6px_0_#03120b,0_10px_20px_rgba(16,185,129,0.22),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#03120b,inset_0_2px_6px_rgba(0,0,0,0.8)]'
                               : isVipOnly
                               ? 'bg-gradient-to-b from-[#261436] via-[#180c24] to-[#0f0717] border-purple-400/30 hover:border-purple-400/70 text-white shadow-[0_6px_0_#12061c,0_10px_20px_rgba(147,51,234,0.22),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#12061c,inset_0_2px_6px_rgba(0,0,0,0.8)]'
                               : 'bg-gradient-to-b from-[#242427] via-[#18181b] to-[#101012] border-zinc-600/30 hover:border-zinc-500/60 text-zinc-300 shadow-[0_6px_0_#09090b,0_10px_18px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.14)] active:shadow-[0_2px_0_#09090b,inset_0_2px_6px_rgba(0,0,0,0.8)]'
@@ -4459,11 +4538,13 @@ export default function SweetieWorldApp() {
                                  ? 'bg-gradient-to-b from-[#b91c1c] via-[#881313] to-[#450a0a] text-[#ffedd5] border-red-300/50 shadow-[0_4px_0_#2b0505,0_6px_12px_rgba(220,38,38,0.4),inset_0_1px_2px_rgba(255,255,255,0.4)] group-hover:brightness-110'
                                  : isVipUnlocked
                                  ? 'bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] border-white/80 shadow-[0_4px_0_#714f07,0_6px_14px_rgba(252,211,133,0.45),inset_0_1px_2px_rgba(255,255,255,0.85)] group-hover:brightness-110'
+                                 : isCustomVipLabel
+                                 ? 'bg-gradient-to-b from-emerald-500 via-emerald-700 to-emerald-950 text-emerald-50 border-emerald-300/60 shadow-[0_4px_0_#064e3b,0_6px_14px_rgba(16,185,129,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
                                  : isVipOnly
                                  ? 'bg-gradient-to-b from-purple-500 via-purple-700 to-purple-950 text-purple-100 border-purple-300/60 shadow-[0_4px_0_#3b0764,0_6px_14px_rgba(168,85,247,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
                                  : 'bg-gradient-to-b from-zinc-600 via-zinc-700 to-zinc-900 text-zinc-200 border-zinc-400/40 shadow-[0_4px_0_#18181b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.25)]'
                              }`}>
-                                {showAsAvailable ? (isVipOnly && !isLongSeries ? 'Get via Bot' : t.watchBtn) : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries ? `VIP Only (${selectedShow.pointsPerEp} PTS)` : 'VIP Only') : t.waitBtn)}
+                                {showAsAvailable ? (isVipOnly && !isLongSeries ? 'Get via Bot' : t.watchBtn) : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : t.waitBtn)}
                              </div>
                           </button>
                           {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[10px] text-zinc-500 text-center mt-1">{ep.releaseDate}</span>}
@@ -5253,11 +5334,11 @@ setPlatformSelectModal(null);
             <div className="bg-black/50 border border-zinc-800 rounded-xl p-4 mb-6">
                <div className="flex justify-between items-center mb-2">
                   <span className="text-zinc-400 text-sm">{t.required}</span>
-                  <span className="text-purple-400 font-black">{miniVipModalShow.show.pointsPerEp} {t.pts}</span>
+                  <span className="text-purple-400 font-black">{getEpPoints(miniVipModalShow.show, miniVipModalShow.ep)} {t.pts}</span>
                </div>
                <div className="flex justify-between items-center border-t border-zinc-800 pt-2">
                   <span className="text-zinc-400 text-sm">{t.balance}</span>
-                  <span className={`${(currentUser?.points || 0) >= miniVipModalShow.show.pointsPerEp ? 'text-emerald-400' : 'text-red-400'} font-black`}>
+                  <span className={`${(currentUser?.points || 0) >= getEpPoints(miniVipModalShow.show, miniVipModalShow.ep) ? 'text-emerald-400' : 'text-red-400'} font-black`}>
                      {currentUser?.points || 0} {t.pts}
                   </span>
                </div>
@@ -5270,7 +5351,7 @@ setPlatformSelectModal(null);
                   disabled={isBuyingVip}
                   onClick={async () => {
                     if (isBuyingVipRef.current) return;
-                    const cost = Number(miniVipModalShow.show.pointsPerEp) || 0;
+                    const cost = getEpPoints(miniVipModalShow.show, miniVipModalShow.ep);
                     const epKey = `${miniVipModalShow.show.id}_${miniVipModalShow.epIndex}`;
                     const token = Math.random().toString(36).substring(2, 12);
                     isBuyingVipRef.current = true;
