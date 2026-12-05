@@ -1702,59 +1702,112 @@ export default function SweetieWorldApp() {
 
         await setDoc(doc(db, "Users", newUser.username), newUser);
         setUsers(prev => [newUser, ...prev]);
-      } else {
-        const targetUsername = editUserModal.oldUsername || editUserForm.username.trim();
+	} else {
+        const targetUsername = (editUserModal.oldUsername || editUserForm.username || '').trim();
+        const rawLookupId = editUserModal.oldUsername || targetUsername;
         const rawNewPwd = (editUserForm.password || '').trim();
+
+        if (!rawLookupId) {
+          isSyncing.current = false;
+          return setAlertModal({ message: "Username မရှိပါ။" });
+        }
 
         if (rawNewPwd && rawNewPwd.length < 6) {
           isSyncing.current = false;
           return setAlertModal({ message: "စကားဝှက် (Password) အနည်းဆုံး (၆) လုံး ရှိရပါမည်။" });
         }
 
-        const userRef = doc(db, "Users", targetUsername);
-        let savedUserObj: UserData | null = null;
-        let oldDbPassword = '';
-        let isPwdChanged = false;
+        const runUserEditTransaction = async (refToUse: any) => {
+          let saved: UserData | null = null;
+          let oldPwd = '';
+          let oldEmail = '';
+          let pwdChanged = false;
 
-        await runTransaction(db, async (transaction) => {
-          const userSnap = await transaction.get(userRef);
-          if (!userSnap.exists()) throw new Error("User not found in database");
-          const dbUser = userSnap.data() as UserData;
-          oldDbPassword = dbUser.password || '';
-          isPwdChanged = Boolean(rawNewPwd && rawNewPwd !== oldDbPassword);
+          await runTransaction(db, async (transaction) => {
+            const userSnap = await transaction.get(refToUse);
+            if (!userSnap.exists()) throw new Error("USER_DOC_NOT_FOUND");
+            const dbUser = userSnap.data() as UserData;
+            oldPwd = dbUser.password || '';
+            oldEmail = dbUser.email || '';
+            pwdChanged = Boolean(rawNewPwd && rawNewPwd !== oldPwd);
 
-          const currentDbPoints = Number(dbUser.points) || 0;
-          const finalPoints = currentDbPoints + adjustment;
-          let newPointHistory = dbUser.pointHistory || [];
+            const currentDbPoints = Number(dbUser.points) || 0;
+            const finalPoints = currentDbPoints + adjustment;
+            const existingHistory = Array.isArray(dbUser.pointHistory) ? dbUser.pointHistory : [];
+            let newPointHistory = existingHistory;
 
-          if (adjustment !== 0) {
-            const newLog: UserHistoryLog = {
-              id: Date.now().toString(),
-              type: 'admin_bonus',
-              title: adjustment > 0 ? `Admin Added Points (${editUserRemark || 'No remark'})` : `Admin Deducted Points (${editUserRemark || 'No remark'})`,
-              amount: adjustment,
-              date: new Date().toISOString(),
-              remainingBalance: finalPoints
+            if (adjustment !== 0) {
+              const newLog: UserHistoryLog = {
+                id: Date.now().toString(),
+                type: 'admin_bonus',
+                title: adjustment > 0 ? `Admin Added Points (${editUserRemark || 'No remark'})` : `Admin Deducted Points (${editUserRemark || 'No remark'})`,
+                amount: adjustment,
+                date: new Date().toISOString(),
+                remainingBalance: finalPoints
+              };
+              newPointHistory = [newLog, ...existingHistory];
+            }
+
+            const cleanEmail = (editUserForm.email ?? dbUser.email ?? '').trim();
+            const cleanRole = (editUserForm.role || dbUser.role || 'user') as 'admin' | 'user';
+            const finalPassword = rawNewPwd ? rawNewPwd : dbUser.password;
+
+            const updatePayload: Record<string, any> = {
+              role: cleanRole,
+              email: cleanEmail,
+              points: finalPoints
             };
-            newPointHistory = [newLog, ...newPointHistory];
-          }
+            if (adjustment !== 0) {
+              updatePayload.pointHistory = newPointHistory;
+            }
+            if (finalPassword !== undefined) {
+              updatePayload.password = finalPassword;
+            }
+            if (pwdChanged) {
+              updatePayload.mustUseFirestorePwd = true;
+            }
 
-          savedUserObj = {
-            ...dbUser,
-            role: editUserForm.role,
-            email: editUserForm.email.trim(),
-            password: rawNewPwd ? rawNewPwd : dbUser.password,
-            points: finalPoints,
-            pointHistory: newPointHistory,
-            ...(isPwdChanged ? { mustUseFirestorePwd: true } : {})
-          } as UserData;
-          transaction.set(userRef, savedUserObj);
-        });
+            saved = {
+              ...dbUser,
+              ...updatePayload,
+              pointHistory: newPointHistory
+            } as UserData;
+
+            transaction.update(refToUse, updatePayload);
+          });
+
+          return { saved, oldPwd, oldEmail, pwdChanged };
+        };
+
+        let userRef: any = doc(db, "Users", rawLookupId);
+        let txResult: { saved: UserData | null; oldPwd: string; oldEmail: string; pwdChanged: boolean };
+
+        try {
+          txResult = await runUserEditTransaction(userRef);
+        } catch (txErr: any) {
+          if (txErr?.message === "USER_DOC_NOT_FOUND") {
+            let foundRef: any = null;
+            const byUsernameSnap = await getDocs(query(collection(db, "Users"), where("username", "==", rawLookupId), limit(1)));
+            if (!byUsernameSnap.empty) {
+              foundRef = byUsernameSnap.docs[0].ref;
+            } else if ((editUserForm.email || '').trim()) {
+              const byEmailSnap = await getDocs(query(collection(db, "Users"), where("email", "==", editUserForm.email.trim()), limit(1)));
+              if (!byEmailSnap.empty) foundRef = byEmailSnap.docs[0].ref;
+            }
+            if (!foundRef) throw new Error(`User "${rawLookupId}" ကို Database တွင် ရှာမတွေ့ပါ။`);
+            userRef = foundRef;
+            txResult = await runUserEditTransaction(userRef);
+          } else {
+            throw txErr;
+          }
+        }
+
+        const { saved: savedUserObj, oldPwd: oldDbPassword, oldEmail: oldDbEmail, pwdChanged: isPwdChanged } = txResult;
 
         // အကယ်၍ Password အဟောင်းရှိခဲ့ပါက Firebase Auth ထဲတွင်ပါ တစ်ပါတည်း ပြောင်းပေးမည်
-        if (isPwdChanged && oldDbPassword) {
+        if (isPwdChanged && oldDbPassword && (oldDbEmail || editUserForm.email)) {
           try {
-            const cred = await signInWithEmailAndPassword(secondaryAuth, editUserForm.email.trim(), oldDbPassword);
+            const cred = await signInWithEmailAndPassword(secondaryAuth, (oldDbEmail || editUserForm.email || '').trim(), oldDbPassword);
             await updatePassword(cred.user, rawNewPwd);
             await secondaryAuth.signOut();
           } catch (e) {}
@@ -1778,9 +1831,9 @@ export default function SweetieWorldApp() {
       setEditUserModal({isOpen: false, mode: 'create'});
       setShowAuthPassword(false);
       setEditUserRemark('');
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error saving user: ", error);
-      setAlertModal({ message: "User သိမ်းဆည်းရာတွင် အမှားအယွင်းဖြစ်ပေါ်နေပါသည်။" });
+      setAlertModal({ message: `User သိမ်းဆည်းရာတွင် အမှားအယွင်းဖြစ်ပေါ်နေပါသည်။ (${error?.message || 'Unknown Error'})` });
     } finally {
       isSyncing.current = false;
     }
