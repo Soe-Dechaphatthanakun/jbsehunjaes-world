@@ -109,7 +109,7 @@ const TRANSLATIONS = {
     latestReleases: "Latest Releases", categoriesTab: "Categories", collection: "Collection", episodes: "Episodes", searchPlaceholder: "Search drama, movie...",
     home: "Home", promotions: "Promotions", faq: "FAQ & Guide", email: "Email or Username", password: "Password", 
     forgotPwd: "Forgot password?", noAccount: "Don't have an account?", hasAccount: "Already have an account?", backTo: "Back to", 
-    getpwd: "Get Password", buyPoints: "Buy Points", watchBtn: "Click to Watch (or) Join VIP", waitBtn: "Wait for Schedule",
+    getpwd: "Get Password", buyPoints: "Buy Points", watchBtn: "Click to Watch", waitBtn: "Wait for Schedule", waitVipBtn: "Wait for Schedule (or) Join VIP",
     vipTitle: "VIP Member", vipDesc: "Join VIP to watch all episodes without waiting for the schedule.", joinVip: "Join VIP",
     vipUnlockedTitle: "VIP Unlocked", vipUnlockedDesc: "You have full VIP access to all episodes of this series.",
     vipNotRequired: "VIP Not Required", allEpsAvailable: "All episodes are available to watch.",
@@ -149,7 +149,7 @@ const TRANSLATIONS = {
     latestReleases: "နောက်ဆုံးတင်ထားသော ဇာတ်ကားများ", categoriesTab: "ဇာတ်ကားအမျိုးအစားများ", collection: "ဇာတ်ကားများ", episodes: "အပိုင်းများ", searchPlaceholder: "ဇာတ်ကားအမည် ရှာရန်...",
     home: "ပင်မစာမျက်နှာ", promotions: "ပရိုမိုးရှင်းများ", faq: "Point ဝယ်နည်း နှင့် အမေးအဖြေ", email: "အီးမေးလ် (သို့) Username", password: "စကားဝှက်", 
     forgotPwd: "စကားဝှက်မေ့နေပါသလား?", noAccount: "အကောင့်မရှိသေးဘူးလား?", hasAccount: "အကောင့်ရှိပြီးသားလား?", backTo: "နောက်သို့", 
-    getpwd: "စကားဝှက်တောင်းမည်", buyPoints: "Point ဝယ်ယူရန်", watchBtn: "ဇာတ်ကားကြည့်ရန်နှိပ်ပါ", waitBtn: "အချိန်စောင့်ပါ (or) VIP ဝင်ရန်နှိပ်ပါ",
+    getpwd: "စကားဝှက်တောင်းမည်", buyPoints: "Point ဝယ်ယူရန်", watchBtn: "ဇာတ်ကားကြည့်ရန်နှိပ်ပါ", waitBtn: "အချိန်စောင့်ပါ", waitVipBtn: "အချိန်စောင့်ပါ (or) VIP ဝင်ရန်နှိပ်ပါ",
     vipTitle: "VIP အဖွဲ့ဝင်", vipDesc: "Schedule မစောင့်ချင်ပါက VIP Member ဝင်ပြီး အပိုင်းအားလုံး ကြည့်ရှုနိုင်ပါသည်။", joinVip: "VIP ဝင်မည်",
     vipUnlockedTitle: "VIP ဝင်ပြီးပါပြီ", vipUnlockedDesc: "ဒီဇာတ်ကားအတွက် VIP အပြည့်အစုံ ဝင်ရောက်ထားပြီး ဖြစ်ပါသည်။",
     vipNotRequired: "VIP ဝင်ရန်မလိုအပ်ပါ", allEpsAvailable: "အပိုင်းအားလုံးကို အခမဲ့ကြည့်ရှုနိုင်ပြီဖြစ်ပါသည်။",
@@ -4544,7 +4544,7 @@ export default function SweetieWorldApp() {
                                  ? 'bg-gradient-to-b from-purple-500 via-purple-700 to-purple-950 text-purple-100 border-purple-300/60 shadow-[0_4px_0_#3b0764,0_6px_14px_rgba(168,85,247,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
                                  : 'bg-gradient-to-b from-zinc-600 via-zinc-700 to-zinc-900 text-zinc-200 border-zinc-400/40 shadow-[0_4px_0_#18181b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.25)]'
                              }`}>
-                                {showAsAvailable ? (isVipOnly && !isLongSeries ? 'Get via Bot' : t.watchBtn) : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : t.waitBtn)}
+                                {showAsAvailable ? (isVipOnly && !isLongSeries ? 'Get via Bot' : t.watchBtn) : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
                              </div>
                           </button>
                           {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[10px] text-zinc-500 text-center mt-1">{ep.releaseDate}</span>}
