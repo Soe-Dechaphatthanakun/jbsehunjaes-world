@@ -23,6 +23,8 @@ export async function POST(request: Request) {
 
     const BOT_TOKEN = "8962875521:AAE3A3aEx652OFr0G97GWTAAImb19Eyb9-Y"; // ⚠️ အစ်ကို့ Bot Token အစစ်ပြန်ထည့်ပါ
     const ADMIN_GROUP_ID = "-1003824552410"; // ⚠️ အစ်ကို့ Admin Group ID အစစ်ပြန်ထည့်ပါ
+    const GAS_AUTO_DELETE_URL = "https://script.google.com/macros/s/AKfycbyYKv5VQaP3jNPXEy4dWqglpaNGQGrWAFjjJZQv8QGFjywYulQXv_EZGAT1Xniuujh4UA/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Web App URL ထည့်ပါ
+    const AUTO_DELETE_SECRET = "my-secret-delete-2026"; // ⚠️ Apps Script မှ SECRET_KEY နှင့် တူညီရမည်
 
     // 🌟 BOT DM (Start Command) ဖြင့် ဝင်လာသော User များအား Protect Content ဖြင့် ဗီဒီယိုပို့ပေးခြင်း
     if (body.message && body.message.chat && body.message.chat.type === 'private' && body.message.text) {
@@ -116,10 +118,30 @@ export async function POST(request: Request) {
 
                          const copyData = await copyRes.json();
                          if (copyData.ok) {
-                             await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-                                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                 body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${show.title_mm || show.title_en} - ${show.episodes[epIndex].epLabel}] အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
-                             });
+                             const sentMessageId = copyData.result?.message_id;
+                             const tasks: Promise<any>[] = [
+                                 fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+                                     method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                     body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${show.title_mm || show.title_en} - ${show.episodes[epIndex].epLabel}] အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
+                                 })
+                             ];
+
+                             if (sentMessageId && GAS_AUTO_DELETE_URL) {
+                                 tasks.push(
+                                     fetch(GAS_AUTO_DELETE_URL, {
+                                         method: 'POST',
+                                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                         body: JSON.stringify({
+                                             secret: AUTO_DELETE_SECRET,
+                                             chat_id: body.message.chat.id,
+                                             message_id: sentMessageId,
+                                             delete_after_hours: 10
+                                         })
+                                     }).catch((err) => console.error("Auto-delete schedule error:", err))
+                                 );
+                             }
+
+                             await Promise.allSettled(tasks);
                          } else {
                              await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
                                  method: 'POST', headers: { 'Content-Type': 'application/json' },
