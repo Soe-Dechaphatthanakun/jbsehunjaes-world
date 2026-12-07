@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
     const BOT_TOKEN = "8962875521:AAE3A3aEx652OFr0G97GWTAAImb19Eyb9-Y"; // ⚠️ အစ်ကို့ Bot Token အစစ်ပြန်ထည့်ပါ
     const ADMIN_GROUP_ID = "-1003824552410"; // ⚠️ အစ်ကို့ Admin Group ID အစစ်ပြန်ထည့်ပါ
-    const GAS_AUTO_DELETE_URL = "https://script.google.com/macros/s/AKfycbyYKv5VQaP3jNPXEy4dWqglpaNGQGrWAFjjJZQv8QGFjywYulQXv_EZGAT1Xniuujh4UA/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Web App URL ထည့်ပါ
+    const GAS_AUTO_DELETE_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Web App URL ထည့်ပါ
     const AUTO_DELETE_SECRET = "my-secret-delete-2026"; // ⚠️ Apps Script မှ SECRET_KEY နှင့် တူညီရမည်
 
     // 🌟 BOT DM (Start Command) ဖြင့် ဝင်လာသော User များအား Protect Content ဖြင့် ဗီဒီယိုပို့ပေးခြင်း
