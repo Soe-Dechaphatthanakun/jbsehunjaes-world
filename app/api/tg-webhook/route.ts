@@ -119,16 +119,25 @@ export async function POST(request: Request) {
                          const copyData = await copyRes.json();
                          if (copyData.ok) {
                              const sentMessageId = copyData.result?.message_id;
+                             const epObj = show.episodes[epIndex];
                              const showTitle = show.title_mm || show.title_en || showId;
-                             const epLabel = show.episodes[epIndex].epLabel || `EP ${epIndex + 1}`;
+                             const epLabel = epObj.epLabel || `EP ${epIndex + 1}`;
+
+                             const fallbackEpPoints = (epObj.isVipOnly && epObj.vipPoints !== undefined && epObj.vipPoints !== null && String(epObj.vipPoints) !== '')
+                                 ? Math.max(0, Number(epObj.vipPoints) || 0)
+                                 : (show.pointsPerEp !== undefined && show.pointsPerEp !== null ? Number(show.pointsPerEp) : 20);
+                             const paidPoints = user.tgPaidPoints !== undefined && user.tgPaidPoints !== null
+                                 ? Math.max(0, Number(user.tgPaidPoints) || 0)
+                                 : fallbackEpPoints;
+                             const payType = user.tgIsRewatch ? "Re-watch" : (paidPoints > 0 ? "Paid" : "Free");
 
                              const tasks: Promise<any>[] = [
                                  // ၁။ Admin Group သို့ အကြောင်းကြားစာပို့ခြင်း
                                  fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
                                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                     body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${showTitle} - ${epLabel}] အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
+                                     body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${showTitle} - ${epLabel}] (${paidPoints} PTS - ${payType}) အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
                                  }),
-                                 // ၂။ User ထံသို့ ၁၀ နာရီ Auto-Delete သတိပေးစာ တွဲပို့ခြင်း (ဒီနေရာမှာ ထည့်ရမှာပါ)
+                                 // ၂။ User ထံသို့ ၁၀ နာရီ Auto-Delete သတိပေးစာ တွဲပို့ခြင်း
                                  fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
                                      method: 'POST', headers: { 'Content-Type': 'application/json' },
                                      body: JSON.stringify({
@@ -138,6 +147,7 @@ export async function POST(request: Request) {
                                  })
                              ];
 
+                             // ၃။ Apps Script ထံ Auto-Delete + Point မှတ်တမ်း လှမ်းသွင်းခြင်း
                              if (sentMessageId && GAS_AUTO_DELETE_URL) {
                                  tasks.push(
                                      fetch(GAS_AUTO_DELETE_URL, {
@@ -150,7 +160,10 @@ export async function POST(request: Request) {
                                              ep_label: epLabel,
                                              chat_id: body.message.chat.id,
                                              message_id: sentMessageId,
-                                             delete_after_hours: 10
+                                             delete_after_hours: 10,
+                                             points: paidPoints,
+                                             pay_type: payType,
+                                             tg_token: payload
                                          })
                                      }).catch((err) => console.error("Auto-delete schedule error:", err))
                                  );

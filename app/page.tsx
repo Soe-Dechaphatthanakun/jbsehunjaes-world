@@ -4534,7 +4534,9 @@ export default function SweetieWorldApp() {
                                     unlockedEpisodes: arrayUnion(epKey),
                                     tgToken: token,
                                     tgShow: selectedShow.id,
-                                    tgEp: idx
+                                    tgEp: idx,
+                                    tgPaidPoints: 0,
+                                    tgIsRewatch: false
                                   }, { merge: true });
                                   const updatedEps = Array.from(new Set([...(currentUser.unlockedEpisodes || []), epKey]));
                                   const updatedUser = { ...currentUser, unlockedEpisodes: updatedEps };
@@ -4553,7 +4555,9 @@ export default function SweetieWorldApp() {
                                 await setDoc(doc(db, "Users", currentUser.username), { 
                                   tgToken: token, 
                                   tgShow: selectedShow.id, 
-                                  tgEp: idx 
+                                  tgEp: idx,
+                                  tgPaidPoints: 0,
+                                  tgIsRewatch: true
                                 }, { merge: true });
                                 const botUsername = "Jbsehunjae_vip_bot";
                                 window.location.href = `https://t.me/${botUsername}?start=${token}`;
@@ -5425,7 +5429,9 @@ setPlatformSelectModal(null);
                           transaction.update(userRef, {
                             tgToken: token,
                             tgShow: miniVipModalShow.show.id,
-                            tgEp: miniVipModalShow.epIndex
+                            tgEp: miniVipModalShow.epIndex,
+                            tgPaidPoints: 0,
+                            tgIsRewatch: true
                           });
                           return;
                         }
@@ -5453,13 +5459,15 @@ setPlatformSelectModal(null);
                           pointHistory: newHistory
                         };
 
-                        transaction.update(userRef, {
+                       transaction.update(userRef, {
                           points: newBalance,
                           unlockedEpisodes: newUnlockedEps,
                           pointHistory: newHistory,
                           tgToken: token,
                           tgShow: miniVipModalShow.show.id,
-                          tgEp: miniVipModalShow.epIndex
+                          tgEp: miniVipModalShow.epIndex,
+                          tgPaidPoints: cost,
+                          tgIsRewatch: false
                         });
                       });
 
