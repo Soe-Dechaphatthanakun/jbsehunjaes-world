@@ -4597,7 +4597,7 @@ export default function SweetieWorldApp() {
                                  ? 'bg-gradient-to-b from-purple-500 via-purple-700 to-purple-950 text-purple-100 border-purple-300/60 shadow-[0_4px_0_#3b0764,0_6px_14px_rgba(168,85,247,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
                                  : 'bg-gradient-to-b from-zinc-600 via-zinc-700 to-zinc-900 text-zinc-200 border-zinc-400/40 shadow-[0_4px_0_#18181b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.25)]'
                              }`}>
-                                {showAsAvailable ? (isVipOnly && !isLongSeries ? 'Get via Bot' : t.watchBtn) : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
+                                {showAsAvailable ? t.watchBtn : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
                              </div>
                           </button>
                           {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[10px] text-zinc-500 text-center mt-1">{ep.releaseDate}</span>}

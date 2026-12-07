@@ -119,10 +119,22 @@ export async function POST(request: Request) {
                          const copyData = await copyRes.json();
                          if (copyData.ok) {
                              const sentMessageId = copyData.result?.message_id;
+                             const showTitle = show.title_mm || show.title_en || showId;
+                             const epLabel = show.episodes[epIndex].epLabel || `EP ${epIndex + 1}`;
+
                              const tasks: Promise<any>[] = [
+                                 // ၁။ Admin Group သို့ အကြောင်းကြားစာပို့ခြင်း
                                  fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
                                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                     body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${show.title_mm || show.title_en} - ${show.episodes[epIndex].epLabel}] အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
+                                     body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Delivered: [${username}] ထံသို့ [${showTitle} - ${epLabel}] အား အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ။ (Protected)` })
+                                 }),
+                                 // ၂။ User ထံသို့ ၁၀ နာရီ Auto-Delete သတိပေးစာ တွဲပို့ခြင်း (ဒီနေရာမှာ ထည့်ရမှာပါ)
+                                 fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+                                     method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                     body: JSON.stringify({
+                                         chat_id: body.message.chat.id,
+                                         text: "⏳ ဤဗီဒီယိုအား ၁၀ နာရီအကြာတွင် အလိုအလျောက် ဖျက်သိမ်းပါမည်။\n(အချိန်ပြည့်၍ ပျက်သွားပါက Website မှ ထပ်မံဝယ်ယူစရာမလိုဘဲ ပြန်လည်နှိပ်၍ ကြည့်ရှုနိုင်ပါသည်။)"
+                                     })
                                  })
                              ];
 
@@ -133,6 +145,9 @@ export async function POST(request: Request) {
                                          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                          body: JSON.stringify({
                                              secret: AUTO_DELETE_SECRET,
+                                             username: username,
+                                             show_title: showTitle,
+                                             ep_label: epLabel,
                                              chat_id: body.message.chat.id,
                                              message_id: sentMessageId,
                                              delete_after_hours: 10
