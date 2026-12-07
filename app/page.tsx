@@ -85,6 +85,14 @@ const INITIAL_PROVIDERS = {
 const INITIAL_CATEGORIES = ['All']; 
 const INITIAL_PLATFORMS = ['Facebook', 'Telegram', 'Viber', 'Drive', 'Other']; 
 
+// Free Private Channel များ၏ Channel ID နှင့် Permanent Invite Link (VIP Channel နှင့် လုံးဝသီးသန့်)
+// ဥပမာ - Post Link က https://t.me/c/2145678901/45 ဆိုလျှင် "2145678901" ကို ထည့်ပါ
+const FREE_PRIVATE_CHANNELS: Record<string, { name: string; inviteUrl: string }> = {
+  "2145678901": { name: "Free Private Channel", inviteUrl: "https://t.me/+YOUR_FREE_INVITE_LINK" },
+  // နောက်ထပ် Free Private Channel များရှိလျှင် အောက်တွင် ၁ ကြောင်းချင်း ထပ်တိုးနိုင်ပါသည်
+  // "2987654321": { name: "Free Channel 2", inviteUrl: "https://t.me/+YOUR_SECOND_INVITE_LINK" },
+};
+
 const INITIAL_SHOWS: VideoCardData[] = [
   {
     id: 'cw-1', title_en: 'Unlucky Bae', title_mm: 'ကံမကောင်းတဲ့ချစ်သူ',
@@ -662,6 +670,27 @@ export default function SweetieWorldApp() {
   const [vipModalShow, setVipModalShow] = useState<VideoCardData | null>(null);
   const [scheduleAlert, setScheduleAlert] = useState<{isOpen: boolean, date: string, show: VideoCardData} | null>(null);
   const [platformSelectModal, setPlatformSelectModal] = useState<{ep: EpisodeData, show: VideoCardData} | null>(null);
+  const [freePrivateModal, setFreePrivateModal] = useState<{epLabel: string, postUrl: string, inviteUrl: string, channelName: string} | null>(null);
+
+  const handleOpenEpisodeLink = (url: string, epLabel: string) => {
+    const cleanUrl = (url || '').trim();
+    if (!cleanUrl) return;
+    const match = cleanUrl.match(/t\.me\/c\/(\d+)\/\d+/i);
+    if (match) {
+      const chId = match[1];
+      const freeCh = FREE_PRIVATE_CHANNELS[chId] || FREE_PRIVATE_CHANNELS[`-100${chId}`];
+      if (freeCh && freeCh.inviteUrl) {
+        setFreePrivateModal({
+          epLabel,
+          postUrl: cleanUrl,
+          inviteUrl: freeCh.inviteUrl,
+          channelName: freeCh.name || 'Free Private Channel'
+        });
+        return;
+      }
+    }
+    window.open(cleanUrl, '_blank');
+  };
 
   // USER DETAIL MODAL HISTORY STATES
   const [userDetailSearch, setUserDetailSearch] = useState('');
@@ -4566,7 +4595,7 @@ export default function SweetieWorldApp() {
 
                              if (isReleased) {
                                 if (ep.links && ep.links.length === 1) {
-                                  window.open(ep.links[0].url, '_blank');
+                                  handleOpenEpisodeLink(ep.links[0].url, ep.epLabel);
                                 } else {
                                   setPlatformSelectModal({ep, show: selectedShow});
                                 }
@@ -5046,13 +5075,52 @@ export default function SweetieWorldApp() {
             <div className="space-y-3">
                {platformSelectModal.ep.links.map((lnk, idx) => (
                   <button key={idx} onClick={() => {
-                      window.open(lnk.url, '_blank');
-setPlatformSelectModal(null);
+                      const epLabel = platformSelectModal.ep.epLabel;
+                      setPlatformSelectModal(null);
+                      handleOpenEpisodeLink(lnk.url, epLabel);
                   }} className="w-full bg-black/50 border border-zinc-700 hover:border-[#fcd385] text-white font-bold py-3 rounded-xl shadow-inner hover:shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2">
                      {lnk.platform === 'Facebook' ? <Globe className="w-5 h-5 text-blue-500" /> : lnk.platform === 'Telegram' ? <Send className="w-5 h-5 text-blue-400" /> : lnk.platform === 'Viber' ? <MessageCircle className="w-5 h-5 text-purple-500"/> : <Play className="w-5 h-5 text-[#fcd385]" />}
                      {t.watchOn} {lnk.platform}
                   </button>
                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+	{/* Free Private Channel 2-Step Modal (0 Firebase Read/Write) */}
+      {freePrivateModal && (
+        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
+          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/35 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-center">
+            <button onClick={() => setFreePrivateModal(null)} className="absolute top-4 right-4 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
+            <div className="w-14 h-14 rounded-full bg-blue-500/15 flex items-center justify-center mx-auto mb-3 border border-blue-400/40 shadow-inner">
+              <Send className="w-7 h-7 text-blue-400" />
+            </div>
+            <h3 className="text-lg font-black text-[#fcd385] mb-1">{freePrivateModal.epLabel}</h3>
+            <p className="text-xs text-zinc-400 font-bold mb-4">{freePrivateModal.channelName}</p>
+            <p className="text-xs text-zinc-300 bg-black/40 border border-zinc-800 rounded-xl p-3 mb-5 leading-relaxed">
+              {lang === 'en'
+                ? 'If you have not joined this channel yet, tap Step 1 to join first. Once joined, tap Step 2 to jump directly to the episode.'
+                : 'Channel မဝင်ရသေးပါက အဆင့် (၁) ကို အရင်နှိပ်၍ Join ပါ။ Join ပြီးပါက (သို့) ဝင်ပြီးသားဖြစ်ပါက အဆင့် (၂) ကိုနှိပ်၍ ဇာတ်ကားတင်ထားသည့်နေရာသို့ တိုက်ရိုက်သွားနိုင်ပါသည်။'}
+            </p>
+            <div className="space-y-3">
+              <button
+                onClick={() => window.open(freePrivateModal.inviteUrl, '_blank')}
+                className="w-full bg-gradient-to-b from-[#3b82f6] via-[#1d4ed8] to-[#1e3a8a] text-white font-black py-3 rounded-xl border-t border-blue-300/60 shadow-[0_4px_0_#172554,inset_0_1px_1px_rgba(255,255,255,0.4)] hover:brightness-110 active:translate-y-[3px] transition-all flex items-center justify-center gap-2 text-sm"
+              >
+                <Send className="w-4 h-4" />
+                {lang === 'en' ? '1. Join Free Channel First' : '၁။ Free Channel အရင်ဝင်ရန် (Join)'}
+              </button>
+              <button
+                onClick={() => {
+                  window.open(freePrivateModal.postUrl, '_blank');
+                  setFreePrivateModal(null);
+                }}
+                className="w-full bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black py-3 rounded-xl border-t border-white/80 shadow-[0_4px_0_#714f07,inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[3px] transition-all flex items-center justify-center gap-2 text-sm"
+              >
+                <Play className="w-4 h-4 fill-[#3e1717]" />
+                {lang === 'en' ? '2. Go to Episode Post' : '၂။ ဇာတ်ကားတင်ထားသည့်နေရာသို့ သွားမည်'}
+              </button>
             </div>
           </div>
         </div>
