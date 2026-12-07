@@ -49,7 +49,8 @@ interface PointRequest { id: string; username: string; idCode: string; provider:
 interface ContentItem { id: string; title_en: string; body_en: string; title_mm: string; body_mm: string; }
 interface PromoItem { id: string; title_en: string; body_en: string; title_mm: string; body_mm: string; image?: string; }
 interface SocialLink { id: string; platform: string; url: string; logo?: string; }
-interface SiteConfig { marqueeEn: string; marqueeMm: string; depositGuideEn: string; depositGuideMm: string; paymentWarningEn: string; paymentWarningMm: string; socialLinks: SocialLink[]; categoryImages?: Record<string, string>; }
+interface FreePrivateChannel { id: string; channelId: string; name: string; inviteUrl: string; }
+interface SiteConfig { marqueeEn: string; marqueeMm: string; depositGuideEn: string; depositGuideMm: string; paymentWarningEn: string; paymentWarningMm: string; socialLinks: SocialLink[]; categoryImages?: Record<string, string>; freePrivateChannels?: FreePrivateChannel[]; }
 interface NotificationData { id: string; targetUser: string; message: string; detail?: string; date: string; isRead: boolean; actionType: 'point_request' | 'point_approve' | 'point_reject' | 'admin_edit' | 'new_user' | 'new_upload' | 'ep_update'; readBy?: string[]; }
 interface AdminLogData { id: string; adminName: string; targetUser: string; action: string; remark: string; date: string; }
 
@@ -85,13 +86,6 @@ const INITIAL_PROVIDERS = {
 const INITIAL_CATEGORIES = ['All']; 
 const INITIAL_PLATFORMS = ['Facebook', 'Telegram', 'Viber', 'Drive', 'Other']; 
 
-// Free Private Channel များ၏ Channel ID နှင့် Permanent Invite Link (VIP Channel နှင့် လုံးဝသီးသန့်)
-// ဥပမာ - Post Link က https://t.me/c/2145678901/45 ဆိုလျှင် "2145678901" ကို ထည့်ပါ
-const FREE_PRIVATE_CHANNELS: Record<string, { name: string; inviteUrl: string }> = {
-  "2145678901": { name: "Free Private Channel", inviteUrl: "https://t.me/+YOUR_FREE_INVITE_LINK" },
-  // နောက်ထပ် Free Private Channel များရှိလျှင် အောက်တွင် ၁ ကြောင်းချင်း ထပ်တိုးနိုင်ပါသည်
-  // "2987654321": { name: "Free Channel 2", inviteUrl: "https://t.me/+YOUR_SECOND_INVITE_LINK" },
-};
 
 const INITIAL_SHOWS: VideoCardData[] = [
   {
@@ -672,18 +666,26 @@ export default function SweetieWorldApp() {
   const [platformSelectModal, setPlatformSelectModal] = useState<{ep: EpisodeData, show: VideoCardData} | null>(null);
   const [freePrivateModal, setFreePrivateModal] = useState<{epLabel: string, postUrl: string, inviteUrl: string, channelName: string} | null>(null);
 
+  const extractPrivateChannelId = (raw: string) => {
+    const s = (raw || '').trim();
+    const m = s.match(/t\.me\/c\/(\d+)/i);
+    if (m) return m[1];
+    return s.replace(/^-100/, '').replace(/\D/g, '');
+  };
+
   const handleOpenEpisodeLink = (url: string, epLabel: string) => {
     const cleanUrl = (url || '').trim();
     if (!cleanUrl) return;
     const match = cleanUrl.match(/t\.me\/c\/(\d+)\/\d+/i);
     if (match) {
       const chId = match[1];
-      const freeCh = FREE_PRIVATE_CHANNELS[chId] || FREE_PRIVATE_CHANNELS[`-100${chId}`];
+      const list = siteConfig.freePrivateChannels || [];
+      const freeCh = list.find(c => extractPrivateChannelId(c.channelId) === chId);
       if (freeCh && freeCh.inviteUrl) {
         setFreePrivateModal({
           epLabel,
           postUrl: cleanUrl,
-          inviteUrl: freeCh.inviteUrl,
+          inviteUrl: freeCh.inviteUrl.trim(),
           channelName: freeCh.name || 'Free Private Channel'
         });
         return;
@@ -770,6 +772,7 @@ export default function SweetieWorldApp() {
   const [newPlatform, setNewPlatform] = useState('');
   const [newProvider, setNewProvider] = useState({ name: '', type: 'banks', accountNo: '', logo: '' });
   const [newSocialLink, setNewSocialLink] = useState({ platform: '', url: '', logo: '' });
+  const [newFreeChannel, setNewFreeChannel] = useState({ channelId: '', name: '', inviteUrl: '' });
 
   // REUSABLE MODALS
   const [alertModal, setAlertModal] = useState<{message: string, actionText?: string, onAction?: () => void} | null>(null);
@@ -3384,6 +3387,121 @@ export default function SweetieWorldApp() {
                                  showToast('Link added successfully');
                              }
                          }} className="bg-[#fcd385] text-black px-4 py-2 rounded-lg text-sm font-bold w-full sm:w-auto">{t.addBtn}</button>
+                      </div>
+                    </div>
+
+                    {/* FREE PRIVATE CHANNELS (DYNAMIC - 0 EXTRA FIREBASE READS) */}
+                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
+                      <h4 className="text-sm font-bold text-[#fcd385] mb-1 border-b border-zinc-800 pb-2">Free Private Channels (Long Series)</h4>
+                      <p className="text-[11px] text-zinc-400 mb-4">
+                        Free တင်သည့် Private Channel များကို ဒီမှာထည့်ပြီး အောက်ဆုံးရှိ SAVE ALL SETTINGS နှိပ်ပါ။ (VIP Channel များကို မထည့်ရပါ)
+                      </p>
+                      <div className="space-y-3">
+                        {siteConfig.freePrivateChannels?.map((ch, idx) => (
+                          <div key={ch.id} className="flex flex-col gap-2 p-3 bg-black/40 rounded-xl border border-zinc-800">
+                            <div className="flex flex-col sm:flex-row items-center gap-2">
+                              <input
+                                type="text"
+                                placeholder="Channel Name"
+                                value={ch.name}
+                                onChange={e => {
+                                  const updated = [...(siteConfig.freePrivateChannels || [])];
+                                  updated[idx] = { ...updated[idx], name: e.target.value };
+                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                }}
+                                className="w-full sm:flex-1 bg-black border border-zinc-700 p-2 rounded-lg text-xs text-[#fcd385] font-bold focus:outline-none focus:border-[#fcd385]"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Channel ID"
+                                value={ch.channelId}
+                                onChange={e => {
+                                  const updated = [...(siteConfig.freePrivateChannels || [])];
+                                  updated[idx] = { ...updated[idx], channelId: e.target.value };
+                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                }}
+                                className="w-full sm:w-36 bg-black border border-zinc-700 p-2 rounded-lg text-xs text-blue-300 font-mono focus:outline-none focus:border-[#fcd385]"
+                              />
+                              <button
+                                onClick={() => {
+                                  const updated = (siteConfig.freePrivateChannels || []).filter(c => c.id !== ch.id);
+                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                }}
+                                className="w-full sm:w-auto p-2 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition flex justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="Invite Link (https://t.me/+...)"
+                              value={ch.inviteUrl}
+                              onChange={e => {
+                                const updated = [...(siteConfig.freePrivateChannels || [])];
+                                updated[idx] = { ...updated[idx], inviteUrl: e.target.value };
+                                setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                              }}
+                              className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-col gap-2 mt-4 pt-4 border-t border-zinc-800">
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            placeholder="Channel Name (e.g. BL Free 1)"
+                            value={newFreeChannel.name}
+                            onChange={e => setNewFreeChannel({ ...newFreeChannel, name: e.target.value })}
+                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/2"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Post Link (t.me/c/...) သို့ Channel ID"
+                            value={newFreeChannel.channelId}
+                            onChange={e => setNewFreeChannel({ ...newFreeChannel, channelId: e.target.value })}
+                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/2"
+                          />
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            placeholder="Channel Invite Link (https://t.me/+...)"
+                            value={newFreeChannel.inviteUrl}
+                            onChange={e => setNewFreeChannel({ ...newFreeChannel, inviteUrl: e.target.value })}
+                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:flex-1"
+                          />
+                          <button
+                            onClick={() => {
+                              const cleanId = extractPrivateChannelId(newFreeChannel.channelId);
+                              const cleanInvite = newFreeChannel.inviteUrl.trim();
+                              if (!cleanId || !cleanInvite) {
+                                return showToast('Post Link / Channel ID နှင့် Invite Link ၂ ခုလုံး ထည့်ပေးပါ။');
+                              }
+                              const existing = siteConfig.freePrivateChannels || [];
+                              if (existing.some(c => extractPrivateChannelId(c.channelId) === cleanId)) {
+                                return showToast('ဤ Private Channel ID သည် ထည့်ပြီးသား ဖြစ်နေပါသည်။');
+                              }
+                              setSiteConfig({
+                                ...siteConfig,
+                                freePrivateChannels: [
+                                  ...existing,
+                                  {
+                                    id: Date.now().toString(),
+                                    channelId: cleanId,
+                                    name: newFreeChannel.name.trim() || `Free Channel (${cleanId})`,
+                                    inviteUrl: cleanInvite
+                                  }
+                                ]
+                              });
+                              setNewFreeChannel({ channelId: '', name: '', inviteUrl: '' });
+                              showToast('Channel ထည့်ပြီးပါပြီ။ SAVE ALL SETTINGS နှိပ်သိမ်းပေးပါ။');
+                            }}
+                            className="bg-[#fcd385] text-black px-5 py-2 rounded-lg text-sm font-bold w-full sm:w-auto"
+                          >
+                            {t.addBtn}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
