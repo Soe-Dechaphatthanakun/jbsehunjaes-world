@@ -85,6 +85,8 @@ const INITIAL_PROVIDERS = {
 
 const INITIAL_CATEGORIES = ['All']; 
 const INITIAL_PLATFORMS = ['Facebook', 'Telegram', 'Viber', 'Drive', 'Other']; 
+const LONG_SERIES_LOG_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Long Series Web App URL ထည့်ပါ
+const LONG_SERIES_LOG_SECRET = "long-series-log-2026"; // ⚠️ Code.gs မှ SECRET_KEY နှင့် တူညီရမည် 
 
 
 const INITIAL_SHOWS: VideoCardData[] = [
@@ -673,7 +675,52 @@ export default function SweetieWorldApp() {
     return s.replace(/^-100/, '').replace(/\D/g, '');
   };
 
-  const handleOpenEpisodeLink = (url: string, epLabel: string) => {
+  const longSeriesLogCooldownRef = useRef<Record<string, number>>({});
+
+  const logLongSeriesWatch = (
+    show: VideoCardData | null | undefined,
+    epLabel: string,
+    platform: string,
+    watchType: string
+  ) => {
+    try {
+      if (!show || show.seriesType === 'mini') return;
+      if (!LONG_SERIES_LOG_URL || LONG_SERIES_LOG_URL.includes('YOUR_NEW_DEPLOY_ID')) return;
+
+      const uname = currentUser?.username || 'Guest';
+      const dedupKey = `${uname}_${show.id}_${epLabel}_${watchType}`;
+      const now = Date.now();
+      if (longSeriesLogCooldownRef.current[dedupKey] && now - longSeriesLogCooldownRef.current[dedupKey] < 5000) {
+        return;
+      }
+      longSeriesLogCooldownRef.current[dedupKey] = now;
+
+      fetch(LONG_SERIES_LOG_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        keepalive: true,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          secret: LONG_SERIES_LOG_SECRET,
+          username: uname,
+          show_id: show.id,
+          show_title: show.title_mm || show.title_en || show.id,
+          category: show.category || '-',
+          ep_label: epLabel || '-',
+          platform: platform || 'Telegram',
+          watch_type: watchType || 'Free'
+        })
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const handleOpenEpisodeLink = (
+    url: string,
+    epLabel: string,
+    show?: VideoCardData | null,
+    platform?: string,
+    watchType?: string
+  ) => {
     const cleanUrl = (url || '').trim();
     if (!cleanUrl) return;
     const match = cleanUrl.match(/t\.me\/c\/(\d+)\/\d+/i);
@@ -682,6 +729,7 @@ export default function SweetieWorldApp() {
       const list = siteConfig.freePrivateChannels || [];
       const freeCh = list.find(c => extractPrivateChannelId(c.channelId) === chId);
       if (freeCh && freeCh.inviteUrl) {
+        logLongSeriesWatch(show, epLabel, platform || 'Telegram', `Free Private (${freeCh.name || chId})`);
         setFreePrivateModal({
           epLabel,
           postUrl: cleanUrl,
@@ -691,6 +739,7 @@ export default function SweetieWorldApp() {
         return;
       }
     }
+    logLongSeriesWatch(show, epLabel, platform || 'Link', watchType || 'Free');
     window.open(cleanUrl, '_blank');
   };
 
@@ -4713,14 +4762,24 @@ export default function SweetieWorldApp() {
 
                              if (isReleased) {
                                 if (ep.links && ep.links.length === 1) {
-                                  handleOpenEpisodeLink(ep.links[0].url, ep.epLabel);
+                                  handleOpenEpisodeLink(
+                                    ep.links[0].url,
+                                    ep.epLabel,
+                                    selectedShow,
+                                    ep.links[0].platform,
+                                    isVipOnly ? 'VIP' : 'Free'
+                                  );
                                 } else {
                                   setPlatformSelectModal({ep, show: selectedShow});
                                 }
                              } else {
                                 if (isLongSeries && isVipUnlocked) {
-                                   if (selectedShow.vipTelegramLink) handleGetTelegramLink(selectedShow.vipTelegramLink);
-                                   else showToast("VIP Link not provided yet.");
+                                   if (selectedShow.vipTelegramLink) {
+                                     logLongSeriesWatch(selectedShow, ep.epLabel, 'Telegram', 'VIP Channel');
+                                     handleGetTelegramLink(selectedShow.vipTelegramLink);
+                                   } else {
+                                     showToast("VIP Link not provided yet.");
+                                   }
                                 } else {
                                    setScheduleAlert({isOpen: true, date: ep.releaseDate, show: selectedShow});
                                 }
@@ -5194,8 +5253,10 @@ export default function SweetieWorldApp() {
                {platformSelectModal.ep.links.map((lnk, idx) => (
                   <button key={idx} onClick={() => {
                       const epLabel = platformSelectModal.ep.epLabel;
+                      const showObj = platformSelectModal.show;
+                      const epIsVip = Boolean(platformSelectModal.ep.isVipOnly);
                       setPlatformSelectModal(null);
-                      handleOpenEpisodeLink(lnk.url, epLabel);
+                      handleOpenEpisodeLink(lnk.url, epLabel, showObj, lnk.platform, epIsVip ? 'VIP' : 'Free');
                   }} className="w-full bg-black/50 border border-zinc-700 hover:border-[#fcd385] text-white font-bold py-3 rounded-xl shadow-inner hover:shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2">
                      {lnk.platform === 'Facebook' ? <Globe className="w-5 h-5 text-blue-500" /> : lnk.platform === 'Telegram' ? <Send className="w-5 h-5 text-blue-400" /> : lnk.platform === 'Viber' ? <MessageCircle className="w-5 h-5 text-purple-500"/> : <Play className="w-5 h-5 text-[#fcd385]" />}
                      {t.watchOn} {lnk.platform}
