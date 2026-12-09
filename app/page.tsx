@@ -85,7 +85,7 @@ const INITIAL_PROVIDERS = {
 
 const INITIAL_CATEGORIES = ['All']; 
 const INITIAL_PLATFORMS = ['Facebook', 'Telegram', 'Viber', 'Drive', 'Other']; 
-const LONG_SERIES_LOG_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Long Series Web App URL ထည့်ပါ
+const LONG_SERIES_LOG_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ 5-in-1 Web App URL (/exec)
 const LONG_SERIES_LOG_SECRET = "long-series-log-2026"; // ⚠️ Code.gs မှ SECRET_KEY နှင့် တူညီရမည် 
 
 
@@ -659,6 +659,48 @@ export default function SweetieWorldApp() {
   const [selectedProvider, setSelectedProvider] = useState<any>(null);
   const [idCodeInput, setIdCodeInput] = useState('');
   const [amountInput, setAmountInput] = useState('');
+  const [loadingMyHistory, setLoadingMyHistory] = useState(false);
+  const lastMyHistoryFetchRef = useRef<{ username: string; time: number }>({ username: '', time: 0 });
+
+  const fetchMyPointHistory = async (force = false) => {
+    if (!currentUser || currentUser.role === 'admin') return;
+    if (
+      !force &&
+      lastMyHistoryFetchRef.current.username === currentUser.username &&
+      Date.now() - lastMyHistoryFetchRef.current.time < 60000
+    ) {
+      return;
+    }
+    setLoadingMyHistory(true);
+    try {
+      let userHistory: PointRequest[] = [];
+      try {
+        const indexedQ = query(
+          collection(db, "PointRequests"),
+          where("username", "==", currentUser.username),
+          orderBy("date", "desc"),
+          limit(30)
+        );
+        const snap = await getDocs(indexedQ);
+        userHistory = snap.docs.map(d => d.data() as PointRequest);
+      } catch {
+        // Composite Index မဆောက်ရသေးပါက Error မတက်ဘဲ Fallback ဖြင့် အလုပ်လုပ်မည်
+        const fallbackSnap = await getDocs(
+          query(collection(db, "PointRequests"), where("username", "==", currentUser.username))
+        );
+        userHistory = fallbackSnap.docs
+          .map(d => d.data() as PointRequest)
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+          .slice(0, 30);
+      }
+      setPointRequests(userHistory);
+      lastMyHistoryFetchRef.current = { username: currentUser.username, time: Date.now() };
+    } catch (error) {
+      console.error("Point History Fetch Error:", error);
+    } finally {
+      setLoadingMyHistory(false);
+    }
+  };
 
   // CONTENT STATES
   const [selectedShow, setSelectedShow] = useState<VideoCardData | null>(null);
@@ -681,14 +723,16 @@ export default function SweetieWorldApp() {
     show: VideoCardData | null | undefined,
     epLabel: string,
     platform: string,
-    watchType: string
+    watchType: string,
+    points: number = 0
   ) => {
     try {
       if (!show || show.seriesType === 'mini') return;
       if (!LONG_SERIES_LOG_URL || LONG_SERIES_LOG_URL.includes('YOUR_NEW_DEPLOY_ID')) return;
 
       const uname = currentUser?.username || 'Guest';
-      const dedupKey = `${uname}_${show.id}_${epLabel}_${watchType}`;
+      const safePts = Math.max(0, Number(points) || 0);
+      const dedupKey = `${uname}_${show.id}_${epLabel}_${watchType}_${safePts}`;
       const now = Date.now();
       if (longSeriesLogCooldownRef.current[dedupKey] && now - longSeriesLogCooldownRef.current[dedupKey] < 5000) {
         return;
@@ -708,7 +752,8 @@ export default function SweetieWorldApp() {
           category: show.category || '-',
           ep_label: epLabel || '-',
           platform: platform || 'Telegram',
-          watch_type: watchType || 'Free'
+          watch_type: watchType || 'Free',
+          points: safePts
         })
       }).catch(() => {});
     } catch {}
@@ -1826,7 +1871,7 @@ export default function SweetieWorldApp() {
                 date: new Date().toISOString(),
                 remainingBalance: finalPoints
               };
-              newPointHistory = [newLog, ...existingHistory];
+              newPointHistory = [newLog, ...existingHistory].slice(0, 50);
             }
 
             const cleanEmail = (editUserForm.email ?? dbUser.email ?? '').trim();
@@ -1944,7 +1989,7 @@ export default function SweetieWorldApp() {
 
      setNotiDropdownOpen(false);
      if (n.actionType === 'point_request') { setAdminDashboardOpen(true); setAdminActiveTab('points'); } 
-     else if (n.actionType === 'point_approve' || n.actionType === 'point_reject') { setPayStep('history'); setPointModalOpen(true); } 
+     else if (n.actionType === 'point_approve' || n.actionType === 'point_reject') { setPayStep('history'); setPointModalOpen(true); fetchMyPointHistory(true); }
      else if (n.actionType === 'admin_edit') { setUserMenuTab('messages'); setUserMenuOpen(true); }
      else if (n.actionType === 'new_user') {
        setAdminDashboardOpen(true);
@@ -2358,21 +2403,15 @@ export default function SweetieWorldApp() {
                   if (currentUser?.role === 'admin') {
                       await syncLatestData(true); 
                   } else if (currentUser) {
-                      const [uSnap, pSnap] = await Promise.all([
-                        getDoc(doc(db, "Users", currentUser.username)),
-                        getDocs(query(collection(db, "PointRequests"), where("username", "==", currentUser.username)))
-                      ]);
+                      const uSnap = await getDoc(doc(db, "Users", currentUser.username));
                       if (uSnap.exists()) {
                           const freshUser = uSnap.data() as UserData;
                           setCurrentUser(freshUser);
                           setUsers([freshUser]);
                       }
-                      const userHistory = pSnap.docs.map(d => d.data() as PointRequest);
-                      userHistory.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-                      setPointRequests(userHistory.slice(0, 30));
                   }
                 } catch (error) {
-                  console.error("Point History Fetch Error:", error);
+                  console.error("User Balance Fetch Error:", error);
                 } finally {
                   setPayStep('menu'); 
                   setPointModalOpen(true);
@@ -4832,7 +4871,7 @@ export default function SweetieWorldApp() {
                             <p className="text-zinc-300 text-xs sm:text-sm mt-1">{t.vipUnlockedDesc}</p>
                           </div>
                           {selectedShow.vipTelegramLink && (
-                             <button onClick={() => { handleGetTelegramLink(selectedShow.vipTelegramLink || ''); }} disabled={isGeneratingTgLink} className="shrink-0 px-6 py-2.5 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black rounded-xl border-t border-white/80 shadow-[0_5px_0_#714f07,0_8px_18px_rgba(252,211,133,0.4),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                             <button onClick={() => { logLongSeriesWatch(selectedShow, 'VIP Channel', 'Telegram', 'VIP Re-watch', 0); handleGetTelegramLink(selectedShow.vipTelegramLink || ''); }} disabled={isGeneratingTgLink} className="shrink-0 px-6 py-2.5 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black rounded-xl border-t border-white/80 shadow-[0_5px_0_#714f07,0_8px_18px_rgba(252,211,133,0.4),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
                                 {isGeneratingTgLink ? ( <><span className="w-4 h-4 border-2 border-[#3e1717] border-t-transparent rounded-full animate-spin"></span> Loading...</> ) : ( "Watch on Telegram" )}
                              </button>
                           )}
@@ -5064,7 +5103,7 @@ export default function SweetieWorldApp() {
                       </div>
                       <span className="font-bold text-white">{t.payMenuDeposit}</span>
                    </button>
-                   <button onClick={() => setPayStep('history')} className="bg-black/50 border border-zinc-700 p-6 rounded-xl flex flex-col items-center justify-center gap-3 hover:border-zinc-500 transition group shadow-inner">
+                   <button onClick={() => { setPayStep('history'); fetchMyPointHistory(); }} className="bg-black/50 border border-zinc-700 p-6 rounded-xl flex flex-col items-center justify-center gap-3 hover:border-zinc-500 transition group shadow-inner">
                       <div className="w-12 h-12 rounded-full bg-zinc-900 flex items-center justify-center group-hover:scale-110 transition border border-zinc-800">
                         <Clock className="w-6 h-6 text-zinc-300" />
                       </div>
@@ -5157,7 +5196,11 @@ export default function SweetieWorldApp() {
 
                {payStep === 'history' && (
                  <div className="space-y-3">
-                   {pointRequests.filter(r => r.username === currentUser?.username).length === 0 ? (
+                   {loadingMyHistory && pointRequests.filter(r => r.username === currentUser?.username).length === 0 ? (
+                     <div className="flex items-center justify-center gap-2 py-8 text-[#fcd385] text-xs font-bold">
+                       <RefreshCw className="w-4 h-4 animate-spin" /> Loading history...
+                     </div>
+                   ) : pointRequests.filter(r => r.username === currentUser?.username).length === 0 ? (
                      <p className="text-zinc-500 text-sm text-center py-6">No transaction history.</p>
                    ) : pointRequests.filter(r => r.username === currentUser?.username).map(req => (
                      <div key={req.id} className="bg-black/40 border border-zinc-800 p-4 rounded-xl flex justify-between items-center gap-4 hover:border-zinc-700 transition">
@@ -5520,7 +5563,8 @@ export default function SweetieWorldApp() {
                     const cost = getRequiredPoints(vipModalShow);
                     isBuyingVipRef.current = true;
                     setIsBuyingVip(true);
-                    let updatedUserForUI: UserData | null = null;
+		    let updatedUserForUI: UserData | null = null;
+                    let wasAlreadyUnlocked = false;
 
                     try {
                       const userRef = doc(db, "Users", currentUser.username);
@@ -5532,6 +5576,7 @@ export default function SweetieWorldApp() {
                         const currentPts = Number(freshUser.points) || 0;
 
                         if (freshUser.unlockedShows?.includes(vipModalShow.id)) {
+                          wasAlreadyUnlocked = true;
                           updatedUserForUI = freshUser;
                           return;
                         }
@@ -5550,7 +5595,7 @@ export default function SweetieWorldApp() {
                           remainingBalance: newBalance
                         };
                         const newUnlockedShows = Array.from(new Set([...(freshUser.unlockedShows || []), vipModalShow.id]));
-                        const newHistory = [newLog, ...(freshUser.pointHistory || [])];
+                        const newHistory = [newLog, ...(freshUser.pointHistory || [])].slice(0, 50);
 
                         updatedUserForUI = {
                           ...freshUser,
@@ -5571,15 +5616,25 @@ export default function SweetieWorldApp() {
                         setCurrentUser(finalUser);
                         setUsers(prev => prev.map(u => u.username === finalUser.username ? finalUser : u));
 
-                        const logId = Date.now().toString();
-                        await setDoc(doc(db, "PurchaseLogs", logId), {
-                          id: logId,
-                          username: currentUser.username,
-                          type: 'buy_vip',
-                          title: vipModalShow.title_mm || vipModalShow.title_en || 'VIP Unlock',
-                          amount: cost,
-                          date: new Date().toISOString()
-                        });
+                        if (!wasAlreadyUnlocked) {
+                          const logId = Date.now().toString();
+                          await setDoc(doc(db, "PurchaseLogs", logId), {
+                            id: logId,
+                            username: currentUser.username,
+                            type: 'buy_vip',
+                            title: vipModalShow.title_mm || vipModalShow.title_en || 'VIP Unlock',
+                            amount: cost,
+                            date: new Date().toISOString()
+                          });
+
+                          logLongSeriesWatch(
+                            vipModalShow,
+                            'Full Series (VIP)',
+                            'Telegram',
+                            'VIP Purchase',
+                            cost
+                          );
+                        }
 
                         setVipModalShow(null);
                         showToast(t.msgVipSuccess);
@@ -5660,7 +5715,8 @@ export default function SweetieWorldApp() {
                     const token = Math.random().toString(36).substring(2, 12);
                     isBuyingVipRef.current = true;
                     setIsBuyingVip(true);
-                    let updatedUserForUI: UserData | null = null;
+		    let updatedUserForUI: UserData | null = null;
+                    let wasAlreadyUnlocked = false;
 
                     try {
                       const userRef = doc(db, "Users", currentUser.username);
@@ -5672,6 +5728,7 @@ export default function SweetieWorldApp() {
                         const currentPts = Number(freshUser.points) || 0;
 
                         if (freshUser.unlockedEpisodes?.includes(epKey)) {
+                          wasAlreadyUnlocked = true;
                           updatedUserForUI = freshUser;
                           transaction.update(userRef, {
                             tgToken: token,
@@ -5697,7 +5754,7 @@ export default function SweetieWorldApp() {
                           remainingBalance: newBalance
                         };
                         const newUnlockedEps = Array.from(new Set([...(freshUser.unlockedEpisodes || []), epKey]));
-                        const newHistory = [newLog, ...(freshUser.pointHistory || [])];
+                        const newHistory = [newLog, ...(freshUser.pointHistory || [])].slice(0, 50);
 
                         updatedUserForUI = {
                           ...freshUser,
@@ -5706,7 +5763,7 @@ export default function SweetieWorldApp() {
                           pointHistory: newHistory
                         };
 
-                       transaction.update(userRef, {
+                        transaction.update(userRef, {
                           points: newBalance,
                           unlockedEpisodes: newUnlockedEps,
                           pointHistory: newHistory,
@@ -5723,18 +5780,24 @@ export default function SweetieWorldApp() {
                         setCurrentUser(finalUser);
                         setUsers(prev => prev.map(u => u.username === finalUser.username ? finalUser : u));
 
-                        const logId = Date.now().toString();
-                        await setDoc(doc(db, "PurchaseLogs", logId), {
-                          id: logId,
-                          username: currentUser.username,
-                          type: 'buy_ep',
-                          title: `${miniVipModalShow.show.title_mm || miniVipModalShow.show.title_en} - ${miniVipModalShow.ep.epLabel}`,
-                          amount: cost,
-                          date: new Date().toISOString()
-                        });
+                        if (!wasAlreadyUnlocked) {
+                          const logId = Date.now().toString();
+                          await setDoc(doc(db, "PurchaseLogs", logId), {
+                            id: logId,
+                            username: currentUser.username,
+                            type: 'buy_ep',
+                            title: `${miniVipModalShow.show.title_mm || miniVipModalShow.show.title_en} - ${miniVipModalShow.ep.epLabel}`,
+                            amount: cost,
+                            date: new Date().toISOString()
+                          });
+                        }
 
                         setMiniVipModalShow(null);
-                        showToast("အပိုင်းကို အောင်မြင်စွာ ဝယ်ယူပြီးပါပြီ။");
+                        showToast(
+                          wasAlreadyUnlocked
+                            ? "ဝယ်ယူပြီးသားအပိုင်းကို Telegram သို့ ပို့ပေးနေပါသည်။"
+                            : "အပိုင်းကို အောင်မြင်စွာ ဝယ်ယူပြီးပါပြီ။"
+                        );
                         const botUsername = "Jbsehunjae_vip_bot";
                         window.location.href = `https://t.me/${botUsername}?start=${token}`;
                       }
