@@ -379,6 +379,8 @@ export default function SweetieWorldApp() {
       }
     }
     setAdminActiveTab('upload');
+    setUploadWizardStep(1);
+    setUploadShowAll(true);
     setEditingShowId(targetShow.id);
     setNewVideo(targetShow);
     setEpCount(targetShow.totalEpisodes ?? targetShow.episodes?.length ?? 0);
@@ -799,6 +801,13 @@ export default function SweetieWorldApp() {
   // ADMIN STATES
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
   const [adminActiveTab, setAdminActiveTab] = useState<'dashboard' | 'users' | 'points' | 'history' | 'logs' | 'settings' | 'promo' | 'faq' | 'upload' | 'uploaded_content'>('dashboard');
+  // Admin UI-only States (0% Firebase Read/Write)
+  const [activeSettingsSection, setActiveSettingsSection] = useState<'menu' | 'payments' | 'contacts' | 'categories' | 'freeChannels' | 'platforms' | 'marquee' | 'depositGuide' | 'notice'>('menu');
+  const [uploadWizardStep, setUploadWizardStep] = useState<number>(1);
+  const [uploadShowAll, setUploadShowAll] = useState<boolean>(false);
+  const [epAutoIntervalVal, setEpAutoIntervalVal] = useState<number>(1);
+  const [epAutoIntervalUnit, setEpAutoIntervalUnit] = useState<'minutes' | 'hours' | 'days'>('days');
+
   const [dashDateFrom, setDashDateFrom] = useState('');
   const [dashDateTo, setDashDateTo] = useState('');
   const [dashFilteredReqs, setDashFilteredReqs] = useState<PointRequest[] | null>(null);
@@ -961,6 +970,81 @@ export default function SweetieWorldApp() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  const parseEpDateTime = (raw?: string): Date | null => {
+    if (!raw) return null;
+    const parts = raw.includes('|||') ? raw.split('|||') : raw.split('T');
+    const datePart = (parts[0] || '').trim();
+    const timePart = (parts[1] || '').trim();
+    if (!datePart) return null;
+    const dm = datePart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!dm) return null;
+    let hh = 0, mm = 0;
+    if (timePart) {
+      const tm = timePart.match(/^(\d{1,2}):(\d{1,2})(?:\s*(AM|PM))?$/i);
+      if (tm) {
+        hh = Number(tm[1]);
+        mm = Number(tm[2]);
+        const ap = tm[3] ? tm[3].toUpperCase() : '';
+        if (ap === 'PM' && hh < 12) hh += 12;
+        if (ap === 'AM' && hh === 12) hh = 0;
+      }
+    }
+    const d = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), hh, mm, 0);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
+  const formatEpScheduleObj = (d: Date, hasTime: boolean) => {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const dateISO = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const fd = `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+    if (!hasTime) {
+      return { releaseDateRaw: `${dateISO}|||`, releaseDate: fd };
+    }
+    let h = d.getHours();
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12;
+    if (h === 0) h = 12;
+    const timeStr = `${h}:${pad2(d.getMinutes())} ${ampm}`;
+    return { releaseDateRaw: `${dateISO}|||${timeStr}`, releaseDate: `${fd} ${timeStr}` };
+  };
+
+  const applyAutoScheduleEpisodes = (intervalVal: number, intervalUnit: 'minutes' | 'hours' | 'days', sourceEps?: EpisodeData[]) => {
+    const eps = [...(sourceEps || newVideo.episodes || [])];
+    if (eps.length < 2) {
+      showToast(lang === 'en' ? 'Need at least 2 episodes to auto-fill schedule.' : 'Auto ဖြည့်ရန် အနည်းဆုံး ၂ ပိုင်း ဖန်တီးထားရပါမည်။');
+      return;
+    }
+    const ep1Raw = eps[0]?.releaseDateRaw || '';
+    const baseDate = parseEpDateTime(ep1Raw);
+    if (!baseDate) {
+      showToast(lang === 'en' ? 'Please set EP 1 Date & Time first (e.g. 2026-12-10 and 2:00 AM).' : 'EP 1 ရဲ့ Date နှင့် Time ကို အရင်ထည့်ပေးပါ (ဥပမာ - 10 Dec 2026 / 2:00 AM)။');
+      return;
+    }
+    const rawTimePart = ep1Raw.includes('|||') ? ep1Raw.split('|||')[1].trim() : (ep1Raw.includes('T') ? ep1Raw.split('T')[1].trim() : '');
+    const hasTime = Boolean(rawTimePart) || intervalUnit === 'minutes' || intervalUnit === 'hours';
+    const stepMs = intervalUnit === 'minutes'
+      ? intervalVal * 60 * 1000
+      : intervalUnit === 'hours'
+      ? intervalVal * 60 * 60 * 1000
+      : intervalVal * 24 * 60 * 60 * 1000;
+
+    for (let i = 1; i < eps.length; i++) {
+      const nextDate = intervalUnit === 'days'
+        ? new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + (i * intervalVal), baseDate.getHours(), baseDate.getMinutes(), 0)
+        : new Date(baseDate.getTime() + (i * stepMs));
+      const formatted = formatEpScheduleObj(nextDate, hasTime);
+      eps[i] = { ...eps[i], releaseDateRaw: formatted.releaseDateRaw, releaseDate: formatted.releaseDate };
+    }
+    setNewVideo(prev => ({ ...prev, episodes: eps }));
+    const unitMm = intervalUnit === 'days' ? 'ရက်' : intervalUnit === 'hours' ? 'နာရီ' : 'မိနစ်';
+    showToast(
+      lang === 'en'
+        ? `Auto-filled schedule for EP 2 → EP ${eps.length} (+${intervalVal} ${intervalUnit}) ✓`
+        : `EP 2 မှ EP ${eps.length} အထိ (+${intervalVal} ${unitMm}) Auto ဖြည့်ပြီးပါပြီ ✓`
+    );
+  };
+
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
     showToast(t.msgCopied);
@@ -993,20 +1077,20 @@ export default function SweetieWorldApp() {
   const renderPagination = (currentPage: number, setPage: (p: number) => void, itemsPerPage: number, setItemsPerPage: (p: number) => void, totalItems: number) => {
     const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
     return (
-      <div className="flex flex-wrap justify-between items-center mt-4 bg-black/40 p-3 rounded-xl border border-zinc-800 gap-3">
-        <div className="flex items-center gap-2 text-xs font-bold text-zinc-400">
+      <div className="flex flex-wrap justify-between items-center mt-4 bg-[#f1f6fb] px-4 py-3 rounded-xl border border-[#c6d6e6] gap-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#334e68]">
           <span>{lang === 'en' ? 'Show' : 'ပြသရန်'}</span>
-          <select value={itemsPerPage} onChange={e => {setItemsPerPage(Number(e.target.value)); setPage(1);}} className="bg-black border border-zinc-700 rounded px-2 py-1 text-white outline-none cursor-pointer">
+          <select value={itemsPerPage} onChange={e => {setItemsPerPage(Number(e.target.value)); setPage(1);}} className="admin-5d-input px-2.5 py-1 text-xs cursor-pointer">
             <option value={10}>10</option>
             <option value={50}>50</option>
             <option value={100}>100</option>
           </select>
           <span>{lang === 'en' ? 'entries' : 'ခု'}</span>
         </div>
-        <div className="flex items-center gap-3">
-          <button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg disabled:opacity-50 text-xs font-bold transition">Prev</button>
-          <span className="text-xs font-bold text-zinc-400">{lang === 'en' ? 'Page' : 'စာမျက်နှာ'} {currentPage} / {totalPages}</span>
-          <button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)} className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg disabled:opacity-50 text-xs font-bold transition">Next</button>
+        <div className="flex items-center gap-2.5">
+          <button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="a5d-btn a5d-slate px-3 py-1.5 text-xs">Prev</button>
+          <span className="text-xs font-semibold text-[#1e3a5f] px-2">{lang === 'en' ? 'Page' : 'စာမျက်နှာ'} {currentPage} / {totalPages}</span>
+          <button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)} className="a5d-btn a5d-slate px-3 py-1.5 text-xs">Next</button>
         </div>
       </div>
     );
@@ -2229,6 +2313,7 @@ export default function SweetieWorldApp() {
       
       {/* CSS For Right to Left Marquee & Calendar Icon Invert */}
       <style dangerouslySetInnerHTML={{__html: `
+        @import url('https://fonts.googleapis.com/css2?family=Caladea:wght@400;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap');
         @keyframes marqueeRTL {
           0% { transform: translateX(100vw); }
           100% { transform: translateX(-100%); }
@@ -2244,11 +2329,321 @@ export default function SweetieWorldApp() {
           opacity: 0.7;
           cursor: pointer;
         }
+
+
+        /* =====================================================================
+           ADMIN PANEL SUPPORT SYSTEM — EYE-CARE 5D THEME & TYPOGRAPHY
+           Strictly scoped to .admin-5d-scope and .admin-modal-5d so the
+           Main Website (User View) stays 100% untouched.
+           ===================================================================== */
+        .admin-5d-scope,
+        .admin-5d-scope *,
+        .admin-modal-5d,
+        .admin-modal-5d * {
+          font-family: 'Cambria', 'Caladea', 'Times New Roman', 'Pyidaungsu', 'Noto Sans Myanmar', serif !important;
+          font-variant-numeric: lining-nums tabular-nums;
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+        }
+        .admin-5d-scope code,
+        .admin-5d-scope pre,
+        .admin-5d-scope .font-mono,
+        .admin-modal-5d code,
+        .admin-modal-5d pre,
+        .admin-modal-5d .font-mono {
+          font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Pyidaungsu', monospace !important;
+          font-variant-numeric: lining-nums tabular-nums;
+        }
+        .admin-5d-scope ::-webkit-calendar-picker-indicator,
+        .admin-modal-5d ::-webkit-calendar-picker-indicator {
+          filter: none !important;
+          opacity: 0.85;
+          cursor: pointer;
+        }
+        .admin-5d-scope {
+          background: linear-gradient(160deg, #dce6f0 0%, #cedbe8 100%);
+          color: #132236;
+        }
+        .admin-5d-sidebar {
+          background: linear-gradient(180deg, #1b2a3a 0%, #121d29 100%);
+          border-right: 1px solid #2a3e54;
+          box-shadow: 4px 0 18px rgba(15, 23, 42, 0.22);
+        }
+        .admin-5d-card {
+          background: #ffffff;
+          border: 1px solid #b7c9dc;
+          border-radius: 14px;
+          box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+        }
+        .admin-5d-panel {
+          background: #f4f8fb;
+          border: 1px solid #b6c8da;
+          border-radius: 15px;
+          box-shadow: 0 6px 22px rgba(15, 23, 42, 0.08);
+        }
+        .admin-5d-basin {
+          background: #e4edf5;
+          border: 1px solid #bfd0e2;
+          border-radius: 12px;
+        }
+        .admin-5d-input {
+          background: #ffffff;
+          border: 1px solid #97afc8;
+          color: #132236;
+          border-radius: 9px;
+          font-weight: 400 !important;
+          outline: none;
+          transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        }
+        .admin-5d-input::placeholder {
+          color: #7b91a7;
+        }
+        .admin-5d-input:focus {
+          border-color: #0284c7;
+          box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+        }
+        .admin-5d-input:disabled {
+          background: #eef4fa;
+          color: #64748b;
+          cursor: not-allowed;
+        }
+
+        /* Static 5D Embossed Glossy Buttons (No Border-Shifting Hover) */
+        .a5d-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          border-radius: 9px;
+          font-weight: 600;
+          cursor: pointer;
+          color: #ffffff;
+          white-space: nowrap;
+          user-select: none;
+          text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+          transition: filter 0.14s ease, box-shadow 0.14s ease;
+        }
+        .a5d-btn:hover:not(:disabled) { filter: brightness(1.07); }
+        .a5d-btn:disabled { opacity: 0.48; cursor: not-allowed; filter: grayscale(0.35); }
+
+        .a5d-teal {
+          background: linear-gradient(180deg, #14b8a6 0%, #0d9488 52%, #0f766e 100%);
+          border: 1px solid #5eead4;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.5), inset 0 -2px 3px rgba(6,56,52,0.4), 0 3px 0 #0b534d, 0 4px 10px rgba(15,118,110,0.22);
+        }
+        .a5d-teal:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.35), 0 1px 0 #0b534d; }
+
+        .a5d-blue {
+          background: linear-gradient(180deg, #38bdf8 0%, #0284c7 52%, #0369a1 100%);
+          border: 1px solid #7dd3fc;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -2px 3px rgba(7,56,86,0.42), 0 3px 0 #074c74, 0 4px 10px rgba(2,132,199,0.22);
+        }
+        .a5d-blue:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.35), 0 1px 0 #074c74; }
+
+        .a5d-green {
+          background: linear-gradient(180deg, #34d399 0%, #10b981 52%, #059669 100%);
+          border: 1px solid #86efac;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.52), inset 0 -2px 3px rgba(6,78,59,0.4), 0 3px 0 #065f46, 0 4px 10px rgba(5,150,105,0.22);
+        }
+        .a5d-green:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.35), 0 1px 0 #065f46; }
+
+        .a5d-red {
+          background: linear-gradient(180deg, #e0525e 0%, #c0323f 52%, #9b222d 100%);
+          border: 1px solid #f4979f;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -2px 3px rgba(80,10,18,0.42), 0 3px 0 #6e151d, 0 4px 10px rgba(155,34,45,0.22);
+        }
+        .a5d-red:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.4), 0 1px 0 #6e151d; }
+
+        .a5d-amber {
+          background: linear-gradient(180deg, #f59e0b 0%, #d97706 52%, #b45309 100%);
+          border: 1px solid #fde047;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.52), inset 0 -2px 3px rgba(113,63,18,0.4), 0 3px 0 #78350f, 0 4px 10px rgba(161,98,7,0.22);
+        }
+        .a5d-amber:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.35), 0 1px 0 #78350f; }
+
+        .a5d-purple {
+          background: linear-gradient(180deg, #a855f7 0%, #7e22ce 52%, #6b21a8 100%);
+          border: 1px solid #d8b4fe;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -2px 3px rgba(59,7,100,0.42), 0 3px 0 #4c1d95, 0 4px 10px rgba(107,33,168,0.22);
+        }
+        .a5d-purple:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.38), 0 1px 0 #4c1d95; }
+
+        .a5d-slate {
+          background: linear-gradient(180deg, #64798f 0%, #4b6076 52%, #384b5e 100%);
+          border: 1px solid #8ea4ba;
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.35), inset 0 -2px 3px rgba(15,23,42,0.4), 0 3px 0 #263544, 0 4px 9px rgba(15,23,42,0.18);
+        }
+        .a5d-slate:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0,0,0,0.4), 0 1px 0 #263544; }
+
+        .a5d-pill {
+          background: linear-gradient(180deg, #ffffff 0%, #e6eff8 100%);
+          border: 1px solid #a6bed6;
+          color: #1f3b57;
+          border-radius: 10px;
+          font-weight: 600;
+          cursor: pointer;
+          box-shadow: inset 0 1px 0 #ffffff, 0 2.5px 0 #adc2d8;
+          transition: filter 0.14s ease;
+        }
+        .a5d-pill:hover { filter: brightness(0.97); }
+        .a5d-pill.active {
+          background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 55%, #0369a1 100%);
+          border-color: #7dd3fc;
+          color: #ffffff;
+          text-shadow: 0 1px 1px rgba(0,0,0,0.25);
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), 0 2.5px 0 #074c74;
+        }
+
+        /* Colorful 5D Sidebar Menu (Light Pastel -> Rich Vivid on Active) */
+        .admin-nav-btn {
+          width: 100%;
+          text-align: left;
+          padding: 10px 12px;
+          border-radius: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          font-size: 13.5px;
+          font-weight: 500;
+          cursor: pointer;
+          transition: filter 0.14s ease, box-shadow 0.14s ease;
+        }
+        .admin-nav-btn.is-active { font-weight: 700; }
+        .admin-nav-btn:hover { filter: brightness(1.03); }
+        .admin-nav-btn.is-active:hover { filter: brightness(1.05); }
+
+        .admin-nav-c1 { background: linear-gradient(180deg, #f2fbff 0%, #cbeaff 100%); border: 1px solid #38bdf8; border-left: 4.5px solid #0284c7; color: #0c4a6e; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #0ea5e9, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c1.is-active { background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%); border: 1px solid #7dd3fc; border-left: 4.5px solid #bae6fd; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #075985, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c2 { background: linear-gradient(180deg, #ecfdf5 0%, #b8f4d6 100%); border: 1px solid #34d399; border-left: 4.5px solid #059669; color: #065f46; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #10b981, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c2.is-active { background: linear-gradient(180deg, #10b981 0%, #047857 100%); border: 1px solid #6ee7b7; border-left: 4.5px solid #a7f3d0; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #064e3b, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c3 { background: linear-gradient(180deg, #fffbeb 0%, #fde293 100%); border: 1px solid #fbbf24; border-left: 4.5px solid #d97706; color: #78350f; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #f59e0b, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c3.is-active { background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%); border: 1px solid #fde68a; border-left: 4.5px solid #fef3c7; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #78350f, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c4 { background: linear-gradient(180deg, #f5f3ff 0%, #dcd7fe 100%); border: 1px solid #818cf8; border-left: 4.5px solid #4f46e5; color: #312e81; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #6366f1, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c4.is-active { background: linear-gradient(180deg, #6366f1 0%, #4338ca 100%); border: 1px solid #c7d2fe; border-left: 4.5px solid #e0e7ff; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #312e81, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c5 { background: linear-gradient(180deg, #f0fdfa 0%, #a6f4ea 100%); border: 1px solid #2dd4bf; border-left: 4.5px solid #0d9488; color: #115e59; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #14b8a6, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c5.is-active { background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%); border: 1px solid #5eead4; border-left: 4.5px solid #ccfbf1; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #134e4a, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c6 { background: linear-gradient(180deg, #fff1f2 0%, #fecad2 100%); border: 1px solid #fb7185; border-left: 4.5px solid #e11d48; color: #881337; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #f43f5e, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c6.is-active { background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%); border: 1px solid #fda4af; border-left: 4.5px solid #ffe4e6; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #881337, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c7 { background: linear-gradient(180deg, #faf5ff 0%, #e9d5ff 100%); border: 1px solid #c084fc; border-left: 4.5px solid #9333ea; color: #581c87; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #a855f7, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c7.is-active { background: linear-gradient(180deg, #a855f7 0%, #7e22ce 100%); border: 1px solid #d8b4fe; border-left: 4.5px solid #f3e8ff; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #581c87, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c8 { background: linear-gradient(180deg, #eff6ff 0%, #c2dcfe 100%); border: 1px solid #60a5fa; border-left: 4.5px solid #2563eb; color: #1e3a8a; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #3b82f6, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c8.is-active { background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%); border: 1px solid #93c5fd; border-left: 4.5px solid #dbeafe; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #1e3a8a, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c9 { background: linear-gradient(180deg, #f0fdf4 0%, #bbf7d0 100%); border: 1px solid #4ade80; border-left: 4.5px solid #16a34a; color: #14532d; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #22c55e, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c9.is-active { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); border: 1px solid #86efac; border-left: 4.5px solid #dcfce7; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #14532d, 0 5px 14px rgba(0,0,0,0.34); }
+
+        .admin-nav-c10 { background: linear-gradient(180deg, #ecfeff 0%, #bae6fd 100%); border: 1px solid #38bdf8; border-left: 4.5px solid #0284c7; color: #0c4a6e; text-shadow: 0 1px 0 rgba(255,255,255,0.78); box-shadow: inset 0 2px 2px rgba(255,255,255,0.92), 0 3px 0 #0ea5e9, 0 4px 10px rgba(0,0,0,0.24); }
+        .admin-nav-c10.is-active { background: linear-gradient(180deg, #0284c7 0%, #075985 100%); border: 1px solid #7dd3fc; border-left: 4.5px solid #e0f2fe; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.38); box-shadow: inset 0 2px 2px rgba(255,255,255,0.45), 0 3px 0 #0c4a6e, 0 5px 14px rgba(0,0,0,0.34); }
+
+        /* Clean Web App Data Table Styling inside Admin & Admin Modals */
+        .a5d-table-wrap {
+          overflow-x: auto;
+          background: #ffffff;
+          border: 1px solid #b7c9dc;
+          border-radius: 12px;
+        }
+        .a5d-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 13.5px;
+          color: #1e293b;
+        }
+        .a5d-table thead {
+          background: #dce7f3;
+          border-bottom: 2px solid #b5c9de;
+        }
+        .a5d-table thead th {
+          padding: 11px 14px;
+          font-size: 12px;
+          font-weight: 700;
+          color: #0f3d56;
+          text-transform: uppercase;
+          letter-spacing: 0.25px;
+          white-space: nowrap;
+        }
+        .a5d-table tbody td {
+          padding: 11px 14px;
+          border-bottom: 1px solid #e2ebf4;
+          color: #1e293b;
+          font-weight: 400;
+          line-height: 1.54;
+          vertical-align: middle;
+        }
+        .a5d-table tbody tr:nth-child(even) { background: #f8fbfe; }
+        .a5d-table tbody tr:hover { background: #eaf4ff; }
+
+        /* Settings Box Launcher Cards */
+        .a5d-set-box {
+          border-radius: 14px;
+          padding: 18px;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 12px;
+          transition: filter 0.14s ease, box-shadow 0.14s ease;
+        }
+        .a5d-set-box:hover { filter: brightness(0.98); }
+
+        /* Wizard Stepper */
+        .a5d-wiz-btn {
+          background: linear-gradient(180deg, #ffffff 0%, #ebf1f7 100%);
+          border: 1px solid #b6c8dc;
+          border-radius: 10px;
+          padding: 8px 10px;
+          color: #3a5068;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          text-align: left;
+          cursor: pointer;
+          box-shadow: inset 0 1px 0 #ffffff, 0 2.5px 0 #b7c8da;
+          transition: filter 0.14s ease;
+        }
+        .a5d-wiz-btn:hover { filter: brightness(0.98); color: #0f2942; }
+        .a5d-wiz-btn.active {
+          background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+          border-color: #7dd3fc;
+          color: #ffffff;
+          text-shadow: 0 1px 2px rgba(0,0,0,0.25);
+          box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), 0 2.5px 0 #074c74;
+        }
+        .a5d-wiz-btn.done {
+          background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+          border-color: #34d399;
+          color: #065f46;
+          box-shadow: inset 0 1px 0 #ffffff, 0 2.5px 0 #6ee7b7;
+        }
+
+        /* Admin 5D Modal Shell */
+        .admin-modal-shell {
+          background: #f4f8fb;
+          border: 1px solid #94aec9;
+          border-radius: 16px;
+          box-shadow: 0 24px 55px rgba(15, 23, 42, 0.42);
+          color: #132236;
+          overflow: hidden;
+        }
+        .admin-modal-hdr {
+          background: linear-gradient(180deg, #1b2a3a 0%, #121d29 100%);
+          border-bottom: 2px solid #0284c7;
+          color: #ffffff;
+        }
+
       `}} />
 
       {/* --- TOAST --- */}
       {toastMessage && (
-        <div className="fixed top-24 right-6 z-[300] flex items-center gap-3 bg-[#6b1111] text-[#fcd385] border border-[#fcd385] px-5 py-3 rounded-xl shadow-2xl animate-bounce">
+        <div className={`fixed top-24 right-6 z-[350] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl animate-bounce ${adminDashboardOpen ? 'admin-modal-5d bg-[#0f766e] text-white border border-[#5eead4]' : 'bg-[#6b1111] text-[#fcd385] border border-[#fcd385]'}`}>
           <Sparkles className="w-5 h-5" />
           <span className="font-semibold text-sm">{toastMessage}</span>
         </div>
@@ -2551,67 +2946,81 @@ export default function SweetieWorldApp() {
 
       {/* --- MAIN CONTENT AREA --- */}
       {adminDashboardOpen && currentUser?.role === 'admin' ? (
-        <div className="flex flex-col md:flex-row min-h-[85vh] mt-1 border-t border-zinc-800">
-          <aside className="w-full md:w-72 bg-[#361c1c] md:min-h-full border-r border-[#4a2626] flex flex-col">
-             <div className="p-5 border-b border-[#4a2626] bg-[#2a1414]">
-                <h2 className="text-[#ff9d9d] font-black text-lg flex items-center gap-2 mb-4"><LayoutDashboard className="w-5 h-5"/> {t.adminSystem}</h2>
+        <div className="admin-5d-scope flex flex-col md:flex-row min-h-[88vh] border-t border-[#b6c8da]">
+          <aside className="admin-5d-sidebar w-full md:w-[270px] md:min-w-[270px] md:min-h-full flex flex-col shrink-0">
+             <div className="p-4 border-b border-[#2a3e54] bg-[#14202e]">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] font-bold tracking-widest uppercase text-[#7dd3fc]">ADMIN PANEL</span>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#0f766e]/40 border border-[#5eead4]/40 text-[#99f6e4]">{t.adminRole}</span>
+                </div>
+                <h2 className="text-white font-bold text-lg flex items-center gap-2 tracking-wide">
+                  <LayoutDashboard className="w-5 h-5 text-[#38bdf8]"/> {t.adminSystem}
+                </h2>
              </div>
-             {/* Admin Sidebar Menu (3D Interactive Design) */}
-             <nav className="flex-1 py-4 px-4 flex flex-col gap-3 font-sans overflow-y-auto custom-scrollbar">
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('dashboard')}} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'dashboard' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <LayoutDashboard className="w-5 h-5"/> {t.adminTabDashboard}
+             {/* Admin Sidebar Menu — Colorful Static 5D Pastel -> Vivid Active */}
+             <nav className="flex-1 py-4 px-3.5 flex flex-col gap-2.5 overflow-y-auto custom-scrollbar">
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('dashboard')}} className={`admin-nav-btn admin-nav-c1 ${adminActiveTab === 'dashboard' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><LayoutDashboard className="w-4 h-4 shrink-0"/> {t.adminTabDashboard}</span>
                 </button>
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('users')}} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'users' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Users className="w-5 h-5"/> {t.adminTabUsers}
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('users')}} className={`admin-nav-btn admin-nav-c2 ${adminActiveTab === 'users' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Users className="w-4 h-4 shrink-0"/> {t.adminTabUsers}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{totalUsersCount || users.length}</span>
                 </button>
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('points')}} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'points' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <div className="relative"><Bell className="w-5 h-5"/>{adminPendingPoints.length > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full animate-ping"/>}</div> 
-                  {t.adminTabPoints}
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('points')}} className={`admin-nav-btn admin-nav-c3 ${adminActiveTab === 'points' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5">
+                    <span className="relative"><Bell className="w-4 h-4 shrink-0"/>{adminPendingPoints.length > 0 && <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-600 rounded-full animate-ping"/>}</span>
+                    {t.adminTabPoints}
+                  </span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{adminPendingPoints.length}</span>
                 </button>
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('history')}} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'history' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Clock className="w-5 h-5"/> {t.adminTabHistory}
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('history')}} className={`admin-nav-btn admin-nav-c4 ${adminActiveTab === 'history' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Clock className="w-4 h-4 shrink-0"/> {t.adminTabHistory}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{pointRequests.length}</span>
                 </button>
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('logs')}} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'logs' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Edit className="w-5 h-5"/> {t.adminTabLogs}
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('logs')}} className={`admin-nav-btn admin-nav-c5 ${adminActiveTab === 'logs' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Edit className="w-4 h-4 shrink-0"/> {t.adminTabLogs}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{adminLogs.length}</span>
                 </button>
-                <button onClick={() => setAdminActiveTab('settings')} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'settings' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Settings className="w-5 h-5"/> {t.adminTabSettings}
+                <button onClick={() => {setActiveSettingsSection('menu'); setAdminActiveTab('settings');}} className={`admin-nav-btn admin-nav-c6 ${adminActiveTab === 'settings' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Settings className="w-4 h-4 shrink-0"/> {t.adminTabSettings}</span>
                 </button>
-                <button onClick={() => setAdminActiveTab('promo')} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'promo' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Gift className="w-5 h-5"/> {t.adminTabPromo}
+                <button onClick={() => setAdminActiveTab('promo')} className={`admin-nav-btn admin-nav-c7 ${adminActiveTab === 'promo' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Gift className="w-4 h-4 shrink-0"/> {t.adminTabPromo}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{promotions.length}</span>
                 </button>
-                <button onClick={() => setAdminActiveTab('faq')} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'faq' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <HelpCircle className="w-5 h-5"/> {t.adminTabFaq}
+                <button onClick={() => setAdminActiveTab('faq')} className={`admin-nav-btn admin-nav-c8 ${adminActiveTab === 'faq' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><HelpCircle className="w-4 h-4 shrink-0"/> {t.adminTabFaq}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{faqs.length}</span>
                 </button>
-                <button onClick={() => setAdminActiveTab('upload')} className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'upload' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <Upload className="w-5 h-5"/> {t.adminTabUpload}
+                <button onClick={() => {if (!editingShowId) { setUploadWizardStep(1); setUploadShowAll(false); } setAdminActiveTab('upload');}} className={`admin-nav-btn admin-nav-c9 ${adminActiveTab === 'upload' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><Upload className="w-4 h-4 shrink-0"/> {t.adminTabUpload}</span>
                 </button>
-                <button onClick={() => {syncLatestData(); setAdminActiveTab('uploaded_content'); if (shows.length === 0 || shows.some(s => s.isLite)) fetchMovies(false, 'All', '');}} 
-		className={`w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-black transition-all duration-200 ${adminActiveTab === 'uploaded_content' ? 'bg-[#ff9d9d] text-[#3e1717] shadow-[0_4px_0_#cc7a7a] active:shadow-none active:translate-y-1' : 'bg-[#2a1414] text-zinc-300 border border-[#4a2626] shadow-[0_4px_0_#1a0c0c] hover:bg-[#3e1d1d] hover:text-[#ff9d9d] active:shadow-none active:translate-y-1 active:bg-[#4a2626]'}`}>
-                  <ListVideo className="w-5 h-5"/> {lang === 'en' ? 'Uploaded Content' : 'တင်ထားသော ဇာတ်ကားများ'}
+                <button onClick={() => {syncLatestData(); setAdminActiveTab('uploaded_content'); if (shows.length === 0 || shows.some(s => s.isLite)) fetchMovies(false, 'All', '');}} className={`admin-nav-btn admin-nav-c10 ${adminActiveTab === 'uploaded_content' ? 'is-active' : ''}`}>
+                  <span className="flex items-center gap-2.5"><ListVideo className="w-4 h-4 shrink-0"/> {lang === 'en' ? 'Uploaded Content' : 'တင်ထားသော ဇာတ်ကားများ'}</span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/15 font-semibold">{shows.length}</span>
                 </button>
              </nav>
           </aside>
 
-          <main className="flex-1 p-4 md:p-8 bg-[#111111]">
+          <main className="flex-1 p-4 md:p-6 min-w-0">
 
             {/* ====== NEW DASHBOARD SECTION ====== */}
             {adminActiveTab === 'dashboard' && (
               <div className="animate-fade-in space-y-6 font-sans">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabDashboard}</h3>
+                <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#0284c7] pl-3">{t.adminTabDashboard}</h3>
                 
                {/* Date Filters (From & To) */}
-                <div className="bg-[#1f1f1f] p-4 rounded-2xl border border-zinc-800 flex flex-wrap items-center gap-4">
+                <div className="admin-5d-card p-4 flex flex-wrap items-center gap-4">
                    <div className="flex items-center gap-2">
-                     <label className="text-xs font-bold text-zinc-400">From Date:</label>
-                     <input type="date" value={dashDateFrom} onChange={e => setDashDateFrom(e.target.value)} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
+                     <label className="text-xs font-semibold text-[#334e68]">From Date:</label>
+                     <input type="date" value={dashDateFrom} onChange={e => setDashDateFrom(e.target.value)} className="admin-5d-input px-3 py-2 text-xs" />
                    </div>
                    <div className="flex items-center gap-2">
-                     <label className="text-xs font-bold text-zinc-400">To Date:</label>
-                     <input type="date" value={dashDateTo} onChange={e => setDashDateTo(e.target.value)} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
+                     <label className="text-xs font-semibold text-[#334e68]">To Date:</label>
+                     <input type="date" value={dashDateTo} onChange={e => setDashDateTo(e.target.value)} className="admin-5d-input px-3 py-2 text-xs" />
                    </div>
-                   <button onClick={() => {setDashDateFrom(''); setDashDateTo(''); setDashFilteredReqs(null);}} className="text-xs bg-zinc-800 hover:bg-zinc-700 text-white px-3 py-2 rounded-lg font-bold transition shadow-lg">Clear Filter</button>
-                   {isLoadingDashDate && <span className="text-xs text-[#fcd385] font-bold flex items-center gap-1.5"><RefreshCw className="w-3.5 h-3.5 animate-spin"/> Loading date records...</span>}
+                   <button onClick={() => {setDashDateFrom(''); setDashDateTo(''); setDashFilteredReqs(null);}} className="a5d-btn a5d-slate text-xs px-3.5 py-2">Clear Filter</button>
+                   {isLoadingDashDate && <span className="text-xs text-[#0369a1] font-semibold flex items-center gap-1.5"><RefreshCw className="w-3.5 h-3.5 animate-spin"/> Loading date records...</span>}
                 </div>
 
                 {(() => {
@@ -2666,26 +3075,26 @@ export default function SweetieWorldApp() {
                      <div className="space-y-6">
                         {/* Summary Cards */}
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                           <div className="bg-gradient-to-br from-[#1a1a1a] to-black p-4 rounded-xl border border-zinc-800 shadow-lg">
-                              <p className="text-xs text-zinc-500 font-bold mb-1">Total Users</p>
-                              <p className="text-2xl font-black text-white">{totalUsers}</p>
+                           <div className="bg-gradient-to-b from-[#ffffff] to-[#edf4fb] p-4 rounded-xl border border-[#b7c9dc] border-l-4 border-l-[#0284c7] shadow-sm">
+                              <p className="text-xs text-[#486581] font-semibold mb-1">Total Users</p>
+                              <p className="text-2xl font-bold text-[#0f2942]">{totalUsers}</p>
                            </div>
-                           <div className="bg-gradient-to-br from-emerald-900/20 to-black p-4 rounded-xl border border-emerald-900/50 shadow-lg relative overflow-hidden">
-                              <p className="text-xs text-emerald-500/70 font-bold mb-1">Active Users (30d)</p>
-                              <p className="text-2xl font-black text-emerald-400">{activeUsers}</p>
+                           <div className="bg-gradient-to-b from-[#ecfdf5] to-[#d1fae5] p-4 rounded-xl border border-[#6ee7b7] border-l-4 border-l-[#059669] shadow-sm relative overflow-hidden">
+                              <p className="text-xs text-[#065f46] font-semibold mb-1">Active Users (30d)</p>
+                              <p className="text-2xl font-bold text-[#047857]">{activeUsers}</p>
                            </div>
-                           <div onClick={() => setShowInactiveUsersModal(true)} className="bg-gradient-to-br from-red-900/20 to-black p-4 rounded-xl border border-red-900/50 shadow-lg relative overflow-hidden cursor-pointer hover:border-red-500 transition group">
-                              <p className="text-xs text-red-500/70 font-bold mb-1 group-hover:text-red-400 transition">Inactive Users</p>
-                              <p className="text-2xl font-black text-red-400">{inactiveUsers}</p>
+                           <div onClick={() => setShowInactiveUsersModal(true)} className="bg-gradient-to-b from-[#fff1f2] to-[#ffe4e6] p-4 rounded-xl border border-[#fda4af] border-l-4 border-l-[#e11d48] shadow-sm relative overflow-hidden cursor-pointer hover:brightness-95 transition group">
+                              <p className="text-xs text-[#9f1239] font-semibold mb-1">Inactive Users <span className="text-[10px] opacity-75">(View)</span></p>
+                              <p className="text-2xl font-bold text-[#be123c]">{inactiveUsers}</p>
                            </div>
-                           <div onClick={() => { setShowUserPointsModal(true); fetchUserBalances(false, ''); }} className="bg-gradient-to-br from-[#3e1717] to-black p-4 rounded-xl border border-[#fcd385]/30 shadow-lg cursor-pointer hover:border-[#fcd385] transition group">
-                              <p className="text-xs text-[#fcd385]/70 font-bold mb-1 group-hover:text-[#fcd385] transition">Total Points (Remaining) <span className="text-[9px] text-zinc-500 ml-1">(View Detail)</span></p>
-                              <p className="text-2xl font-black text-[#fcd385]">{totalPoints.toLocaleString()} <span className="text-xs">PTS</span></p>
+                           <div onClick={() => { setShowUserPointsModal(true); fetchUserBalances(false, ''); }} className="bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] p-4 rounded-xl border border-[#fcd34d] border-l-4 border-l-[#d97706] shadow-sm cursor-pointer hover:brightness-95 transition group">
+                              <p className="text-xs text-[#92400e] font-semibold mb-1">Total Points (Remaining) <span className="text-[10px] opacity-75 ml-1">(View Detail)</span></p>
+                              <p className="text-2xl font-bold text-[#b45309]">{totalPoints.toLocaleString()} <span className="text-xs">PTS</span></p>
                            </div>
                            {/* NEW: Total Points Spent Card */}
-                           <div onClick={() => { setShowPointsSpentModal(true); setPurchaseLogDateFrom(''); setPurchaseLogDateTo(''); setPurchaseLogTitleFilter(''); setPurchaseLogTotalSum(null); fetchPurchaseLogs(false, '', '', ''); }} className="bg-gradient-to-br from-purple-900/20 to-black p-4 rounded-xl border border-purple-500/30 shadow-lg cursor-pointer hover:border-purple-400 transition group">
-                              <p className="text-xs text-purple-400/70 font-bold mb-1 group-hover:text-purple-300 transition">Total Points Spent</p>
-                              <p className="text-2xl font-black text-purple-400">{totalPointsSpent.toLocaleString()} <span className="text-xs">PTS</span></p>
+                           <div onClick={() => { setShowPointsSpentModal(true); setPurchaseLogDateFrom(''); setPurchaseLogDateTo(''); setPurchaseLogTitleFilter(''); setPurchaseLogTotalSum(null); fetchPurchaseLogs(false, '', '', ''); }} className="bg-gradient-to-b from-[#faf5ff] to-[#f3e8ff] p-4 rounded-xl border border-[#d8b4fe] border-l-4 border-l-[#7c3aed] shadow-sm cursor-pointer hover:brightness-95 transition group">
+                              <p className="text-xs text-[#5b21b6] font-semibold mb-1">Total Points Spent <span className="text-[10px] opacity-75">(View)</span></p>
+                              <p className="text-2xl font-bold text-[#6d28d9]">{totalPointsSpent.toLocaleString()} <span className="text-xs">PTS</span></p>
                            </div>
                         </div>
 
@@ -2693,10 +3102,11 @@ export default function SweetieWorldApp() {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                            
                            {/* Data Table */}
-                           <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 shadow-xl overflow-x-auto">
-                              <h4 className="text-sm font-bold text-white mb-4">Approved Transactions (By Method)</h4>
-                              <table className="w-full text-left text-sm text-zinc-300">
-                                 <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                           <div className="admin-5d-card p-5 overflow-x-auto">
+                              <h4 className="text-sm font-bold text-[#0f2942] mb-4">Approved Transactions (By Method)</h4>
+                              <div className="a5d-table-wrap">
+                              <table className="a5d-table text-left">
+                                 <thead>
                                     <tr>
                                        <th className="px-4 py-3">Payment Method</th>
                                        <th className="px-4 py-3 text-right">Transactions</th>
@@ -2705,68 +3115,69 @@ export default function SweetieWorldApp() {
                                  </thead>
                                  <tbody>
                                     {Object.keys(providerStats).length === 0 ? (
-                                       <tr><td colSpan={3} className="text-center py-6 text-zinc-500 text-xs">No records found for selected dates.</td></tr>
+                                       <tr><td colSpan={3} className="text-center py-6 text-[#64748b] text-xs">No records found for selected dates.</td></tr>
                                     ) : (
                                        Object.entries(providerStats).map(([prov, stats]) => (
-                                         <tr key={prov} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                                            <td className="px-4 py-3 font-bold text-blue-400 cursor-pointer hover:underline hover:text-blue-300" onClick={() => setSelectedMethodForDetail(prov)}>
-                                                {prov} <span className="text-[10px] text-zinc-500 ml-1">(View Detail)</span>
+                                         <tr key={prov}>
+                                            <td className="px-4 py-3 font-semibold text-[#0284c7] cursor-pointer hover:underline" onClick={() => setSelectedMethodForDetail(prov)}>
+                                                {prov} <span className="text-[11px] text-[#64748b] ml-1">(View Detail)</span>
                                             </td>
-                                            <td className="px-4 py-3 text-right font-mono">{stats.count}</td>
-                                            <td className="px-4 py-3 text-right font-mono text-emerald-400">{stats.amount.toLocaleString()}</td>
+                                            <td className="px-4 py-3 text-right font-mono text-[#1e293b]">{stats.count}</td>
+                                            <td className="px-4 py-3 text-right font-mono font-semibold text-[#047857]">{stats.amount.toLocaleString()}</td>
                                          </tr>
                                        ))
                                     )}
                                  </tbody>
                                  {Object.keys(providerStats).length > 0 && (
                                     <tfoot>
-                                       <tr className="bg-black/40 font-bold border-t-2 border-zinc-700">
-                                          <td className="px-4 py-3 text-[#fcd385]">Grand Total</td>
-                                          <td className="px-4 py-3 text-right text-[#fcd385] font-mono">{grandTotalCount}</td>
-                                          <td className="px-4 py-3 text-right text-emerald-400 font-mono text-base">{grandTotalAmount.toLocaleString()}</td>
+                                       <tr className="bg-[#eaf2fa] font-bold border-t-2 border-[#b5c9de]">
+                                          <td className="px-4 py-3 text-[#0f2942]">Grand Total</td>
+                                          <td className="px-4 py-3 text-right text-[#0369a1] font-mono">{grandTotalCount}</td>
+                                          <td className="px-4 py-3 text-right text-[#047857] font-mono text-base">{grandTotalAmount.toLocaleString()}</td>
                                        </tr>
                                     </tfoot>
                                  )}
                               </table>
+                              </div>
                            </div>
 
                            {/* 3D Bar Chart */}
-                           <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 shadow-xl flex flex-col">
-                              <h4 className="text-sm font-bold text-white mb-6">Payment Distribution Chart</h4>
-                              <div className="flex-1 flex items-end justify-around gap-2 pt-10 pb-4 h-64 border-b-2 border-zinc-700 relative">
+                           <div className="admin-5d-card p-5 flex flex-col">
+                              <h4 className="text-sm font-bold text-[#0f2942] mb-6">Payment Distribution Chart</h4>
+                              <div className="flex-1 flex items-end justify-around gap-2 pt-10 pb-4 h-64 bg-[#f8fbfe] rounded-xl px-3 border border-[#d5e1ee] border-b-2 border-b-[#94aec9] relative">
                                  {Object.keys(providerStats).length === 0 ? (
-                                    <div className="absolute inset-0 flex items-center justify-center text-zinc-500 text-sm">No data to display</div>
+                                    <div className="absolute inset-0 flex items-center justify-center text-[#64748b] text-sm">No data to display</div>
                                  ) : (
                                     Object.entries(providerStats).map(([prov, stats], idx) => {
                                        const heightPercent = (stats.amount / maxAmount) * 100;
                                        // Multiple Colors for different payment methods
                                        const colors = [
-                                          'from-blue-600 to-blue-900 border-blue-400',
-                                          'from-emerald-600 to-emerald-900 border-emerald-400',
-                                          'from-yellow-500 to-yellow-800 border-yellow-300',
-                                          'from-purple-600 to-purple-900 border-purple-400',
-                                          'from-red-600 to-red-900 border-red-400'
+                                          'from-[#38bdf8] to-[#0369a1] border-[#bae6fd]',
+                                          'from-[#34d399] to-[#047857] border-[#a7f3d0]',
+                                          'from-[#fbbf24] to-[#b45309] border-[#fde68a]',
+                                          'from-[#a855f7] to-[#6d28d9] border-[#e9d5ff]',
+                                          'from-[#fb7185] to-[#be123c] border-[#fecdd3]'
                                        ];
                                        const colorClass = colors[idx % colors.length];
 
                                        return (
                                          <div key={prov} className="flex flex-col items-center justify-end w-full group">
                                             {/* Tooltip Value (Hover) */}
-                                            <span className="text-xs font-mono text-white mb-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black px-2 py-1 rounded shadow-lg">
+                                            <span className="text-xs font-mono text-white mb-2 opacity-0 group-hover:opacity-100 transition-opacity bg-[#0f2942] px-2.5 py-1 rounded-md shadow-md">
                                                {stats.amount.toLocaleString()}
                                             </span>
                                             
                                             {/* CSS 3D Pillar */}
                                             <div 
-                                              className={`w-12 sm:w-16 rounded-t-sm bg-gradient-to-b ${colorClass} border-t-2 border-l border-r border-black shadow-[4px_4px_10px_rgba(0,0,0,0.8)] relative transition-all duration-500 group-hover:brightness-125`}
+                                              className={`w-12 sm:w-16 rounded-t-sm bg-gradient-to-b ${colorClass} border-t-2 border-l border-r border-black shadow-[4px_4px_10px_rgba(15,23,42,0.22)] relative transition-all duration-500 group-hover:brightness-125`}
                                               style={{ height: `${Math.max(heightPercent, 5)}%` }}
                                             >
                                               {/* 3D side shadow effect */}
-                                              <div className="absolute top-0 right-0 bottom-0 w-3 bg-black/30 rounded-tr-sm"></div>
+                                              <div className="absolute top-0 right-0 bottom-0 w-3 bg-black/15 rounded-tr-sm"></div>
                                             </div>
                                             
                                             {/* Label Name */}
-                                            <span className="text-[10px] font-bold text-zinc-400 mt-3 text-center truncate w-full px-1" title={prov}>{prov}</span>
+                                            <span className="text-[11px] font-semibold text-[#334e68] mt-3 text-center truncate w-full px-1" title={prov}>{prov}</span>
                                          </div>
                                        )
                                     })
@@ -2790,38 +3201,38 @@ export default function SweetieWorldApp() {
             {adminActiveTab === 'users' && (
               <div className="animate-fade-in space-y-6">
                  <div className="flex justify-between items-center">
-                    <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.userMgmt}</h3>
-                    <button onClick={handleDownloadUsersBackup} className="flex items-center gap-1.5 text-xs bg-blue-900/40 border border-blue-700/50 hover:border-blue-400 text-blue-400 px-3 py-2 rounded-lg transition shadow-lg">
+                    <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#10b981] pl-3">{t.userMgmt}</h3>
+                    <button onClick={handleDownloadUsersBackup} className="a5d-btn a5d-green text-xs px-3.5 py-2">
                         <Download className="w-4 h-4" /> Backup Data (Excel)
                     </button>
                  </div>
-                 <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 overflow-x-auto font-sans">
+                 <div className="admin-5d-panel p-5 overflow-x-auto">
                    
                    {/* User Search & Add User Section */}
                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 min-w-[600px]">
                       <div className="relative w-full sm:w-[400px] flex gap-2">
                         <div className="relative flex-1">
-                           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
                            <input 
                              type="text" placeholder="Search Exact Username or Email..." value={adminUserSearch}
                              onChange={e => setAdminUserSearch(e.target.value)}
                              onKeyDown={e => e.key === 'Enter' && handleSearchUser()}
-                             className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2.5 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                             className="admin-5d-input w-full pl-9 pr-4 py-2.5 text-xs" 
                            />
                         </div>
-                        <button onClick={handleSearchUser} className="bg-zinc-800 hover:bg-zinc-700 px-4 py-2.5 rounded-lg text-xs font-bold text-white transition border border-zinc-700 shadow">Search</button>
+                        <button onClick={handleSearchUser} className="a5d-btn a5d-blue px-4 py-2 text-xs">Search</button>
                       </div>
                       <button onClick={() => {
                         setEditUserForm({username: '', email: '', password: '', role: 'user', points: 0, vip: false, unlockedShows: [], createdAt: '', lastLoginAt: '', pointHistory: []});
                         setEditUserModal({isOpen: true, mode: 'create'});
-                      }} className="bg-[#fcd385] text-black px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-2 hover:bg-yellow-400 transition whitespace-nowrap">
+                      }} className="a5d-btn a5d-teal px-4 py-2 text-sm whitespace-nowrap">
                         <UserPlus className="w-4 h-4" /> {t.createUser}
                       </button>
                    </div>
 
-                   <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800">
-                     <table className="w-full text-left text-sm text-zinc-300 min-w-[700px]">
-                       <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                   <div className="a5d-table-wrap">
+                     <table className="a5d-table text-left min-w-[700px]">
+                       <thead>
                           <tr>
                              <th className="px-4 py-3">User Info</th>
                              <th className="px-4 py-3">Role</th>
@@ -2831,18 +3242,18 @@ export default function SweetieWorldApp() {
                        </thead>
                        <tbody>
                          {paginatedUsers.length === 0 ? (
-                           <tr><td colSpan={4} className="text-center py-8 text-zinc-500 text-sm">No users found.</td></tr>
+                           <tr><td colSpan={4} className="text-center py-8 text-[#64748b] text-sm">No users found.</td></tr>
                          ) : paginatedUsers.map(u => (
-                           <tr key={u.username} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
+                           <tr key={u.username}>
                              <td className="px-4 py-3">
-                                <p className="text-sm font-bold text-white">{u.username}</p>
-                                <p className="text-xs text-zinc-400 mt-0.5">{u.email}</p>
+                                <p className="text-sm font-semibold text-[#0f766e]">{u.username}</p>
+                                <p className="text-xs text-[#64748b] mt-0.5">{u.email}</p>
                              </td>
                              <td className="px-4 py-3">
-                                <span className={`text-[10px] px-2 py-1 rounded font-bold uppercase ${u.role==='admin' ? 'bg-red-900/50 text-red-300 border border-red-800/50' : 'bg-zinc-800 text-zinc-300'}`}>{u.role}</span>
+                                <span className={`text-[11px] px-2.5 py-1 rounded-full font-semibold uppercase ${u.role==='admin' ? 'bg-[#fee2e2] text-[#b91c1c] border border-[#fca5a5]' : 'bg-[#e0f2fe] text-[#0369a1] border border-[#7dd3fc]'}`}>{u.role}</span>
                              </td>
                              <td className="px-4 py-3">
-                                <span className="text-[#fcd385] font-bold text-sm bg-[#3e1717] px-3 py-1 rounded-lg border border-[#fcd385]/30 shadow-inner">{u.points} PTS</span>
+                                <span className="text-[#92400e] font-semibold text-xs bg-[#fef3c7] px-3 py-1 rounded-full border border-[#f59e0b]">{u.points} PTS</span>
                              </td>
                              <td className="px-4 py-3 text-right">
                                <div className="flex justify-end gap-2">
@@ -2874,10 +3285,10 @@ export default function SweetieWorldApp() {
                                          }
                                       }
                                    });
-                                 }} className="p-2 bg-zinc-800 rounded text-yellow-400 hover:bg-zinc-700 transition" title="Change User Password"><Key className="w-4 h-4"/></button>
+                                 }} className="a5d-btn a5d-amber p-2" title="Change User Password"><Key className="w-4 h-4"/></button>
                                  
-                                 <button onClick={() => setUserDetailModal(u)} className="p-2 bg-zinc-800 rounded text-emerald-400 hover:bg-zinc-700 transition" title="View Details"><Eye className="w-4 h-4"/></button>
-                                 <button onClick={() => {setEditUserForm({...u}); setEditUserRemark(''); setEditUserModal({isOpen: true, mode: 'edit', oldUsername: u.username});}} className="p-2 bg-zinc-800 rounded text-blue-400 hover:bg-zinc-700 transition" title="Edit User"><Edit className="w-4 h-4"/></button>
+                                 <button onClick={() => setUserDetailModal(u)} className="a5d-btn a5d-teal p-2" title="View Details"><Eye className="w-4 h-4"/></button>
+                                 <button onClick={() => {setEditUserForm({...u}); setEditUserRemark(''); setEditUserModal({isOpen: true, mode: 'edit', oldUsername: u.username});}} className="a5d-btn a5d-blue p-2" title="Edit User"><Edit className="w-4 h-4"/></button>
                                  
                                  {u.username !== currentUser.username && (
                                    <button onClick={() => setConfirmModal({
@@ -2888,7 +3299,7 @@ export default function SweetieWorldApp() {
                                          setUsers(users.filter(user => user.username !== u.username)); 
                                          showToast(t.msgDeleted); 
                                       }
-                                   })} className="p-2 bg-zinc-800 rounded text-red-400 hover:bg-zinc-700 transition" title="Delete User"><Trash2 className="w-4 h-4"/></button>
+                                   })} className="a5d-btn a5d-red p-2" title="Delete User"><Trash2 className="w-4 h-4"/></button>
                                  )}
                                </div>
                              </td>
@@ -2908,32 +3319,32 @@ export default function SweetieWorldApp() {
 	{adminActiveTab === 'points' && (
               <div className="animate-fade-in space-y-6">
                 <div className="flex justify-between items-center">
-                  <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.pointReqs}</h3>
-                  <button onClick={() => syncLatestData(true)} className="group flex items-center gap-2 text-xs font-black tracking-wide bg-gradient-to-b from-[#ffe29f] via-[#fcd385] to-[#b8860b] text-[#3e1717] px-4 py-2 rounded-xl border-t border-white/80 shadow-[0_5px_0_#714f07,0_8px_16px_rgba(252,211,133,0.3),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)] transition-all duration-150">
+                  <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#f59e0b] pl-3">{t.pointReqs}</h3>
+                  <button onClick={() => syncLatestData(true)} className="a5d-btn a5d-blue text-xs px-4 py-2">
                       <RefreshCw className="w-4 h-4 group-active:rotate-180 transition-transform duration-300" /> Sync
                   </button>
                 </div>
-                <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 font-sans">
+                <div className="admin-5d-panel p-5">
                   <div className="space-y-3">
-                    {adminFilteredPoints.length === 0 ? <p className="text-zinc-500 text-sm py-4">{t.noReqs}</p> : adminFilteredPoints.map(req => (
-                      <div key={req.id} className="bg-black/40 p-4 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between border border-[#fcd385]/30 shadow-lg gap-4">
+                    {adminFilteredPoints.length === 0 ? <p className="text-[#64748b] text-sm py-8 text-center bg-white rounded-xl border border-[#d5e1ee]">{t.noReqs}</p> : adminFilteredPoints.map(req => (
+                      <div key={req.id} className="bg-white p-4 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between border border-[#c5d6e8] border-l-4 border-l-[#f59e0b] shadow-sm gap-4">
                         <div>
-                          <p className="text-sm font-bold text-white mb-1">User: <span className="text-blue-400">{req.username}</span></p>
-                          <p className="text-xs text-zinc-400 mb-0.5">Provider: {req.provider}</p>
-                          <p className="text-xs text-[#fcd385] font-bold">Txn ID: {editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}</p>
-                          {req.requestedAmount && <p className="text-xs text-emerald-400 font-bold mt-0.5">Amount: {req.requestedAmount}</p>}
-                          <p className="text-[10px] text-zinc-500 mt-1">{formatDateTime(req.date)}</p>
+                          <p className="text-sm font-semibold text-[#0f2942] mb-1">User: <span className="text-[#0f766e] font-bold">{req.username}</span></p>
+                          <p className="text-xs text-[#486581] mb-0.5">Provider: <strong className="text-[#0369a1]">{req.provider}</strong></p>
+                          <p className="text-xs text-[#92400e] font-mono bg-[#fef3c7] inline-block px-2 py-0.5 rounded border border-[#fcd34d] my-0.5">Txn ID: {editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}</p>
+                          {req.requestedAmount && <p className="text-xs text-[#047857] font-bold mt-0.5">Amount: {req.requestedAmount} PTS</p>}
+                          <p className="text-[11px] text-[#64748b] mt-1">{formatDateTime(req.date)}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                           <input 
                             type="text" placeholder="Txn ID" value={editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}
                             onChange={(e) => setEditIdCodes({...editIdCodes, [req.id]: e.target.value})}
-                            className="w-36 bg-zinc-900 border border-zinc-700 p-2 text-sm text-[#fcd385] font-mono rounded-lg focus:outline-none focus:border-[#fcd385]"
+                            className="admin-5d-input w-40 p-2 text-xs font-mono"
                           />
                           <input 
                             type="number" min="1" placeholder="Amount" value={approveAmounts[req.id] !== undefined ? approveAmounts[req.id] : (req.requestedAmount ?? '')}
                             onChange={(e) => setApproveAmounts({...approveAmounts, [req.id]: e.target.value === '' ? 0 : Number(e.target.value)})}
-                            className="w-24 bg-zinc-900 border border-zinc-700 p-2 text-sm text-white rounded-lg focus:outline-none focus:border-[#fcd385]"
+                            className="admin-5d-input w-24 p-2 text-xs font-semibold"
                           />
                           <button 
                             disabled={!!processingReqIds[req.id]}
@@ -3006,7 +3417,7 @@ export default function SweetieWorldApp() {
                                 isSyncing.current = false;
                               }
                             }} 
-                            className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs px-4 py-2 rounded-lg font-bold transition-all flex-1 md:flex-none shadow-[0_4px_0_#047857] active:shadow-none active:translate-y-1">
+                            className="a5d-btn a5d-green text-xs px-4 py-2 flex-1 md:flex-none">
                             {processingReqIds[req.id] ? 'Processing...' : t.approveBtn}
                           </button>
                           
@@ -3041,7 +3452,7 @@ export default function SweetieWorldApp() {
                                  }
                                }
                              });
-                          }} className="bg-red-800 hover:bg-red-700 disabled:opacity-50 text-white text-xs px-4 py-2 rounded-lg font-bold transition-all flex-1 md:flex-none shadow-[0_4px_0_#7f1d1d] active:shadow-none active:translate-y-1">
+                          }} className="a5d-btn a5d-red text-xs px-4 py-2 flex-1 md:flex-none">
                             {t.rejectBtn}
                           </button>
                         </div>
@@ -3055,46 +3466,46 @@ export default function SweetieWorldApp() {
             {adminActiveTab === 'history' && (
               <div className="animate-fade-in space-y-6">
                 <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
-                  <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabHistory}</h3>
+                  <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#6366f1] pl-3">{t.adminTabHistory}</h3>
                   <div className="flex items-center gap-2">
-                    <button onClick={handleLoadAllHistory} disabled={isLoadingAllHistory} className="flex items-center gap-1.5 text-xs bg-blue-900/40 border border-blue-700/50 hover:border-blue-400 text-blue-300 px-3 py-2 rounded-lg transition shadow-lg disabled:opacity-50 font-bold">
+                    <button onClick={handleLoadAllHistory} disabled={isLoadingAllHistory} className="a5d-btn a5d-blue text-xs px-3.5 py-2">
                         <RefreshCw className={`w-4 h-4 ${isLoadingAllHistory ? 'animate-spin' : ''}`} /> {isLoadingAllHistory ? 'Loading...' : (lang === 'en' ? 'Load All History' : 'မှတ်တမ်းအားလုံးကြည့်မည်')}
                     </button>
-                    <button onClick={handleExportCSV} className="flex items-center gap-1.5 text-xs bg-emerald-900/40 border border-emerald-700/50 hover:border-emerald-400 text-emerald-400 px-3 py-2 rounded-lg transition shadow-lg">
+                    <button onClick={handleExportCSV} className="a5d-btn a5d-green text-xs px-3.5 py-2">
                         <FileSpreadsheet className="w-4 h-4" /> {lang === 'en' ? 'Export CSV' : 'Excel ဆွဲချမည်'}
                     </button>
                   </div>
                 </div>
-                <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 font-sans">
+                <div className="admin-5d-panel p-5">
                   
-                  <div className="bg-red-900/10 border border-red-900/30 p-4 rounded-xl mb-6 flex flex-col sm:flex-row items-start sm:items-end gap-4">
+                  <div className="bg-[#fef2f2] border border-[#fca5a5] p-4 rounded-xl mb-5 flex flex-col sm:flex-row items-start sm:items-end gap-4">
                     <div className="flex-1">
-                      <label className="block text-xs font-bold text-red-400 mb-2">Delete Records (Date Range)</label>
+                      <label className="block text-xs font-bold text-[#991b1b] mb-2">🗑️ Delete Records (Date Range)</label>
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="relative w-full sm:w-auto">
-                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-red-400" />
+                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#b91c1c]" />
                           <input 
                             type="date" 
                             value={bulkDeleteDateFrom} 
                             onChange={e => setBulkDeleteDateFrom(e.target.value)} 
-                            className="w-full bg-black/50 border border-red-900/50 pl-9 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-red-500 outline-none"
+                            className="admin-5d-input w-full pl-9 pr-3 py-2 text-xs border-[#f87171]"
                           />
                         </div>
-                        <span className="text-zinc-500 font-bold text-xs px-2">{lang === 'en' ? 'TO' : 'အထိ'}</span>
+                        <span className="text-[#991b1b] font-bold text-xs px-1.5">{lang === 'en' ? 'TO' : 'အထိ'}</span>
                         <div className="relative w-full sm:w-auto">
-                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-red-400" />
+                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#b91c1c]" />
                           <input 
                             type="date" 
                             value={bulkDeleteDateTo} 
                             onChange={e => setBulkDeleteDateTo(e.target.value)} 
-                            className="w-full bg-black/50 border border-red-900/50 pl-9 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-red-500 outline-none"
+                            className="admin-5d-input w-full pl-9 pr-3 py-2 text-xs border-[#f87171]"
                           />
                         </div>
                       </div>
                     </div>
                     {(bulkDeleteDateFrom && bulkDeleteDateTo) && (
-                       <div className="flex items-center gap-4 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
-                         <span className="text-sm font-bold text-red-300 bg-red-900/30 px-3 py-1.5 rounded-lg border border-red-900/50">
+                       <div className="flex items-center gap-3 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
+                         <span className="text-xs font-semibold text-[#991b1b] bg-white px-3 py-1.5 rounded-lg border border-[#fca5a5]">
                            {isLoadingBulkDelete ? 'Loading...' : `${recordsToDelete.length} records found`}
                          </span>
                          <button 
@@ -3125,7 +3536,7 @@ export default function SweetieWorldApp() {
                                }
                              })
                            }}
-                           className="bg-red-700 hover:bg-red-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition disabled:opacity-50 flex items-center gap-2 shadow-lg"
+                           className="a5d-btn a5d-red px-4 py-2 text-xs"
                          >
                            <Trash2 className="w-4 h-4"/> Delete All Selected
                          </button>
@@ -3133,19 +3544,22 @@ export default function SweetieWorldApp() {
                     )}
                   </div>
 
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
-                    <div className="relative w-full sm:w-64">
-                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <div className="admin-5d-basin p-3 flex flex-wrap justify-between items-center mb-4 gap-3">
+                    <div className="relative flex-1 min-w-[220px] max-w-md">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
                       <input 
                         type="text" placeholder="Search User or Txn ID..." value={adminHistorySearch}
                         onChange={e => {setAdminHistorySearch(e.target.value); setHistoryPage(1);}}
-                        className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                        className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" 
                       />
                     </div>
+                    <span className="text-xs font-semibold text-[#334e68] bg-white border border-[#b8cae0] px-3 py-1.5 rounded-lg">
+                      {lang === 'en' ? 'Showing:' : 'ပြသနေသည်:'} <strong className="text-[#0369a1]">{adminFilteredHistory.length}</strong>
+                    </span>
                   </div>
-                  <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800">
-                     <table className="w-full text-left text-sm text-zinc-300 min-w-[800px]">
-                       <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                  <div className="a5d-table-wrap">
+                     <table className="a5d-table text-left min-w-[820px]">
+                       <thead>
                           <tr>
                              <th className="px-4 py-3">Date</th>
                              <th className="px-4 py-3">User</th>
@@ -3157,40 +3571,40 @@ export default function SweetieWorldApp() {
                        </thead>
                        <tbody>
                          {paginatedHistory.length === 0 ? (
-                           <tr><td colSpan={6} className="text-center py-8 text-zinc-500 text-sm">No records found.</td></tr>
+                           <tr><td colSpan={6} className="text-center py-10 text-[#64748b] text-sm">No records found.</td></tr>
                          ) : paginatedHistory.map((req) => (
-                           <tr key={req.id} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                             <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDateTime(req.date)}</td>
-                             <td className="px-4 py-3 font-bold text-blue-400">{req.username}</td>
+                           <tr key={req.id}>
+                             <td className="px-4 py-3 text-xs text-[#334155] whitespace-nowrap">{formatDateTime(req.date)}</td>
+                             <td className="px-4 py-3 font-semibold text-[#0f766e]">{req.username}</td>
                              <td className="px-4 py-3">
-                                <p className="text-xs text-zinc-300">{req.provider}</p>
+                                <p className="text-xs font-semibold text-[#1e3a5f]">{req.provider}</p>
                                 {req.status === 'rejected' ? (
                                    <input 
                                      type="text" 
                                      value={editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}
                                      onChange={(e) => setEditIdCodes({...editIdCodes, [req.id]: e.target.value})}
-                                     className="mt-1 w-36 bg-zinc-900 border border-zinc-700 px-2 py-1 text-xs text-[#fcd385] font-mono rounded focus:outline-none focus:border-[#fcd385]"
+                                     className="admin-5d-input mt-1 w-40 px-2 py-1 text-xs font-mono"
                                    />
                                 ) : (
-                                   <p className="text-[11px] text-[#fcd385] font-mono mt-0.5 tracking-wider">{req.idCode}</p>
+                                   <span className="inline-block text-[11.5px] text-[#334155] bg-[#f1f5f9] border border-[#cbd5e1] px-2 py-0.5 rounded font-mono mt-1">{req.idCode}</span>
                                 )}
                              </td>
-                             <td className="px-4 py-3 text-right font-bold text-emerald-400">
+                             <td className="px-4 py-3 text-right font-semibold text-[#047857]">
                                 {req.status === 'rejected' ? (
                                    <input 
                                      type="number" min="1"
                                      value={approveAmounts[req.id] !== undefined ? approveAmounts[req.id] : (req.amount || req.requestedAmount || '')}
                                      onChange={(e) => setApproveAmounts({...approveAmounts, [req.id]: e.target.value === '' ? 0 : Number(e.target.value)})}
-                                     className="w-24 bg-zinc-900 border border-zinc-700 px-2 py-1 text-xs text-white text-right rounded focus:outline-none focus:border-[#fcd385]"
+                                     className="admin-5d-input w-24 px-2 py-1 text-xs text-right"
                                    />
                                 ) : (
-                                   req.amount ?? req.requestedAmount
+                                   <span className="inline-block bg-[#fef3c7] text-[#92400e] border border-[#f59e0b] px-2.5 py-0.5 rounded-full text-xs font-semibold">{Number(req.amount ?? req.requestedAmount ?? 0).toLocaleString()} PTS</span>
                                 )}
                              </td>
                              <td className="px-4 py-3 text-center">
-                               {req.status === 'pending' && <span className="text-[10px] bg-yellow-900/50 text-yellow-400 px-2 py-1 rounded font-bold uppercase">{t.statusPending}</span>}
-                               {req.status === 'approved' && <span className="text-[10px] bg-emerald-900/50 text-emerald-400 px-2 py-1 rounded font-bold uppercase">{t.statusSuccess} (+{req.amount ?? req.requestedAmount})</span>}
-                               {req.status === 'rejected' && <div className="flex flex-col items-center gap-1"><span className="text-[10px] bg-red-900/50 text-red-400 px-2 py-1 rounded font-bold uppercase">{t.statusRejected}</span>{req.remark && <span className="text-[9px] text-red-300 italic max-w-[120px] truncate" title={req.remark}>{req.remark}</span>}</div>}
+                               {req.status === 'pending' && <span className="inline-block text-[11px] bg-[#fef3c7] text-[#b45309] border border-[#fde68a] px-2.5 py-1 rounded-full font-semibold">{t.statusPending}</span>}
+                               {req.status === 'approved' && <span className="inline-block text-[11px] bg-[#dcfce7] text-[#15803d] border border-[#86efac] px-2.5 py-1 rounded-full font-semibold">{t.statusSuccess} (+{req.amount ?? req.requestedAmount})</span>}
+                               {req.status === 'rejected' && <div className="flex flex-col items-center gap-1"><span className="inline-block text-[11px] bg-[#fee2e2] text-[#b91c1c] border border-[#fca5a5] px-2.5 py-1 rounded-full font-semibold">{t.statusRejected}</span>{req.remark && <span className="text-[11px] text-[#991b1b] italic max-w-[140px] truncate" title={req.remark}>{req.remark}</span>}</div>}
                              </td>
                              <td className="px-4 py-3 text-right">
                                <div className="flex items-center justify-end gap-2">
@@ -3267,7 +3681,7 @@ export default function SweetieWorldApp() {
                                          isSyncing.current = false;
                                        }
                                      }} 
-                                     className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs px-3 py-1.5 rounded-lg font-bold transition shadow">
+                                     className="a5d-btn a5d-green text-xs px-3 py-1.5">
                                      {processingReqIds[req.id] ? '...' : t.approveBtn}
                                    </button>
                                  )}
@@ -3285,7 +3699,7 @@ export default function SweetieWorldApp() {
                                         showToast(t.msgDeleted);
                                      }
                                    });
-                                 }} className="p-2 bg-zinc-800 rounded text-red-400 hover:bg-zinc-700 transition"><Trash2 className="w-4 h-4"/></button>
+                                 }} className="a5d-btn a5d-red p-2"><Trash2 className="w-4 h-4"/></button>
                                </div>
                              </td>
                            </tr>
@@ -3301,38 +3715,38 @@ export default function SweetieWorldApp() {
             {/* NEW ADMIN LOGS TAB */}
             {adminActiveTab === 'logs' && (
               <div className="animate-fade-in space-y-6">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{lang === 'en' ? 'Admin Action Logs' : 'အက်ဒမင် စီမံမှု မှတ်တမ်းများ'}</h3>
-                <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 font-sans">
+                <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#14b8a6] pl-3">{lang === 'en' ? 'Admin Action Logs' : 'အက်ဒမင် စီမံမှု မှတ်တမ်းများ'}</h3>
+                <div className="admin-5d-panel p-5">
                   
                   {/* Bulk Delete Section WITH CALENDAR FIX */}
-                  <div className="bg-red-900/10 border border-red-900/30 p-4 rounded-xl mb-6 flex flex-col sm:flex-row items-start sm:items-end gap-4">
+                  <div className="bg-[#fef2f2] border border-[#fca5a5] p-4 rounded-xl mb-5 flex flex-col sm:flex-row items-start sm:items-end gap-4">
                     <div className="flex-1">
-                      <label className="block text-xs font-bold text-red-400 mb-2">Clear Old Logs (Date Range)</label>
+                      <label className="block text-xs font-bold text-[#991b1b] mb-2">🗑️ Clear Old Logs (Date Range)</label>
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="relative w-full sm:w-auto">
-                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-red-400" />
+                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#b91c1c]" />
                           <input 
                             type="date" 
                             value={adminLogBulkDateFrom} 
                             onChange={e => setAdminLogBulkDateFrom(e.target.value)} 
-                            className="w-full bg-black/50 border border-red-900/50 pl-9 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-red-500 outline-none"
+                            className="admin-5d-input w-full pl-9 pr-3 py-2 text-xs border-[#f87171]"
                           />
                         </div>
-                        <span className="text-zinc-500 font-bold text-xs px-2">{lang === 'en' ? 'TO' : 'အထိ'}</span>
+                        <span className="text-[#991b1b] font-bold text-xs px-1.5">{lang === 'en' ? 'TO' : 'အထိ'}</span>
                         <div className="relative w-full sm:w-auto">
-                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-red-400" />
+                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#b91c1c]" />
                           <input 
                             type="date" 
                             value={adminLogBulkDateTo} 
                             onChange={e => setAdminLogBulkDateTo(e.target.value)} 
-                            className="w-full bg-black/50 border border-red-900/50 pl-9 pr-3 py-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-red-500 outline-none"
+                            className="admin-5d-input w-full pl-9 pr-3 py-2 text-xs border-[#f87171]"
                           />
                         </div>
                       </div>
                     </div>
                     {(adminLogBulkDateFrom && adminLogBulkDateTo) && (
-                       <div className="flex items-center gap-4 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
-                         <span className="text-sm font-bold text-red-300 bg-red-900/30 px-3 py-1.5 rounded-lg border border-red-900/50">
+                       <div className="flex items-center gap-3 mt-2 sm:mt-0 w-full sm:w-auto justify-end">
+                         <span className="text-xs font-semibold text-[#991b1b] bg-white px-3 py-1.5 rounded-lg border border-[#fca5a5]">
                            {logsToDelete.length} logs found
                          </span>
                          <button 
@@ -3352,7 +3766,7 @@ export default function SweetieWorldApp() {
                                }
                              })
                            }}
-                           className="bg-red-700 hover:bg-red-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition disabled:opacity-50 flex items-center gap-2 shadow-lg"
+                           className="a5d-btn a5d-red px-4 py-2 text-xs"
                          >
                            <Trash2 className="w-4 h-4"/> Delete All Selected
                          </button>
@@ -3362,28 +3776,28 @@ export default function SweetieWorldApp() {
 
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
                     <div className="relative w-full sm:w-72">
-                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
                       <input 
                         type="text" placeholder="Search Admin, User or Action..." value={adminLogSearch}
                         onChange={e => {setAdminLogSearch(e.target.value); setAdminLogPage(1);}}
-                        className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                        className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" 
                       />
                     </div>
                   </div>
 
                   <div className="space-y-3">
                     {paginatedLogs.length === 0 ? (
-                       <p className="text-zinc-500 text-sm py-4">No action logs found.</p>
+                       <p className="text-[#64748b] text-sm py-8 text-center bg-white rounded-xl border border-[#d5e1ee]">No action logs found.</p>
                     ) : (
                       paginatedLogs.map((log, i) => (
-                        <div key={i} className="bg-black/40 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center border border-zinc-800 gap-4 hover:border-zinc-600 transition">
+                        <div key={i} className="bg-white p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center border border-[#c5d6e8] border-l-4 border-l-[#14b8a6] gap-4 shadow-sm">
                           <div>
                             <div className="flex items-center gap-2 mb-1">
-                               <span className="text-[10px] bg-red-900/50 text-red-300 px-2 py-0.5 rounded font-bold uppercase">{log.action}</span>
-                               <span className="text-xs text-zinc-500 font-mono">{formatDateTime(log.date)}</span>
+                               <span className="text-[11px] bg-[#fee2e2] text-[#b91c1c] border border-[#fca5a5] px-2.5 py-0.5 rounded-full font-semibold uppercase">{log.action}</span>
+                               <span className="text-xs text-[#64748b] font-mono">{formatDateTime(log.date)}</span>
                             </div>
-                            <p className="text-sm text-white mb-1"><span className="text-zinc-400">By Admin:</span> <span className="font-bold text-blue-400">{log.adminName}</span> <span className="text-zinc-400 mx-1">➜</span> <span className="text-zinc-400">To User:</span> <span className="font-bold text-[#fcd385]">{log.targetUser}</span></p>
-                            <p className="text-xs text-zinc-300 bg-[#161616] border border-zinc-800 p-2 rounded mt-2 font-bold italic tracking-wide"><span className="text-zinc-500 mr-1">Remark:</span> {log.remark}</p>
+                            <p className="text-sm text-[#1e293b] mb-1"><span className="text-[#64748b]">By Admin:</span> <span className="font-semibold text-[#0284c7]">{log.adminName}</span> <span className="text-[#94a3b8] mx-1">➜</span> <span className="text-[#64748b]">To User:</span> <span className="font-semibold text-[#0f766e]">{log.targetUser}</span></p>
+                            <p className="text-xs text-[#334155] bg-[#f4f8fc] border border-[#d5e1ee] px-3 py-2 rounded-lg mt-2"><span className="text-[#64748b] font-semibold mr-1">Remark:</span> {log.remark}</p>
                           </div>
                           <button onClick={() => {
                             setConfirmModal({
@@ -3396,7 +3810,7 @@ export default function SweetieWorldApp() {
                                   showToast(t.msgDeleted);
                               }
                             });
-                          }} className="p-2 bg-zinc-800 rounded text-red-400 hover:bg-zinc-700 transition"><Trash2 className="w-4 h-4"/></button>
+                          }} className="a5d-btn a5d-red p-2"><Trash2 className="w-4 h-4"/></button>
                         </div>
                       ))
                     )}
@@ -3407,412 +3821,628 @@ export default function SweetieWorldApp() {
               </div>
             )}
 
-            {/* SYSTEM SETTINGS TAB */}
+            {/* SYSTEM SETTINGS TAB — CLEAN 5D BOX LAUNCHER */}
             {adminActiveTab === 'settings' && (
-              <div className="animate-fade-in space-y-6">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabSettings}</h3>
-                
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 font-sans">
-                  <div className="space-y-6">
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Marquee / Announcement Text</h4>
-                      <input type="text" placeholder="English Version" value={siteConfig.marqueeEn || ''} onChange={e => setSiteConfig({...siteConfig, marqueeEn: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] mb-3" />
-                      <input type="text" placeholder="Myanmar Version" value={siteConfig.marqueeMm || ''} onChange={e => setSiteConfig({...siteConfig, marqueeMm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Deposit Guide (Side Panel)</h4>
-                      <textarea placeholder="English Version" rows={3} value={siteConfig.depositGuideEn || ''} onChange={e => setSiteConfig({...siteConfig, depositGuideEn: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] mb-3" />
-                      <textarea placeholder="Myanmar Version" rows={3} value={siteConfig.depositGuideMm || ''} onChange={e => setSiteConfig({...siteConfig, depositGuideMm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-red-400 mb-4 border-b border-zinc-800 pb-2">Important Notice (Payment form)</h4>
-                      <textarea placeholder="English Version" rows={2} value={siteConfig.paymentWarningEn || ''} onChange={e => setSiteConfig({...siteConfig, paymentWarningEn: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-red-400 mb-3" />
-                      <textarea placeholder="Myanmar Version" rows={2} value={siteConfig.paymentWarningMm || ''} onChange={e => setSiteConfig({...siteConfig, paymentWarningMm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-sm text-white focus:outline-none focus:border-red-400" />
-                    </div>
-
-                    {/* DYNAMIC CONTACT LINKS */}
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Contact Links (Dynamic)</h4>
-                      <div className="space-y-3">
-                        {siteConfig.socialLinks?.map((link, idx) => (
-                           <div key={link.id} className="flex flex-col gap-2 p-3 bg-black/40 rounded-xl border border-zinc-800">
-                              <div className="flex flex-col sm:flex-row items-center gap-2">
-                                <div className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white w-full sm:w-32 flex items-center gap-2 shrink-0">
-                                   {link.logo ? <img src={link.logo} alt="" className="w-4 h-4 object-contain" /> : getSocialIcon(link.platform)}
-                                   <span className="truncate">{link.platform}</span>
-                                </div>
-                                <input type="text" placeholder="URL Link..." value={link.url} onChange={e => {
-                                    const updated = [...siteConfig.socialLinks];
-                                    updated[idx].url = e.target.value;
-                                    setSiteConfig({...siteConfig, socialLinks: updated});
-                                }} className="w-full sm:flex-1 bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                                <button onClick={() => {
-                                    const updated = siteConfig.socialLinks.filter(l => l.id !== link.id);
-                                    setSiteConfig({...siteConfig, socialLinks: updated});
-                                }} className="w-full sm:w-auto p-2 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition flex justify-center"><Trash2 className="w-4 h-4"/></button>
-                              </div>
-                              <input type="text" placeholder="Logo URL (Optional)..." value={link.logo || ''} onChange={e => {
-                                  const updated = [...siteConfig.socialLinks];
-                                  updated[idx].logo = e.target.value;
-                                  setSiteConfig({...siteConfig, socialLinks: updated});
-                              }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-zinc-400 focus:outline-none focus:border-[#fcd385]" />
-                           </div>
-                        ))}
-                      </div>
-                      <div className="flex flex-col sm:flex-row gap-2 mt-4 pt-4 border-t border-zinc-800">
-                         <input type="text" placeholder="Name (e.g. WhatsApp)" value={newSocialLink.platform} onChange={e => setNewSocialLink({...newSocialLink, platform: e.target.value})} className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/4" />
-                         <input type="text" placeholder="URL Link..." value={newSocialLink.url} onChange={e => setNewSocialLink({...newSocialLink, url: e.target.value})} className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/3" />
-                         <input type="text" placeholder="Logo Image URL..." value={newSocialLink.logo} onChange={e => setNewSocialLink({...newSocialLink, logo: e.target.value})} className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/3" />
-                         <button onClick={() => {
-                             if (newSocialLink.platform.trim() && newSocialLink.url.trim()) {
-                                 setSiteConfig({
-                                    ...siteConfig,
-                                    socialLinks: [...(siteConfig.socialLinks || []), { id: Date.now().toString(), platform: newSocialLink.platform, url: newSocialLink.url, logo: newSocialLink.logo }]
-                                 });
-                                 setNewSocialLink({ platform: '', url: '', logo: '' });
-                                 showToast('Link added successfully');
-                             }
-                         }} className="bg-[#fcd385] text-black px-4 py-2 rounded-lg text-sm font-bold w-full sm:w-auto">{t.addBtn}</button>
-                      </div>
-                    </div>
-
-                    {/* FREE PRIVATE CHANNELS (DYNAMIC - 0 EXTRA FIREBASE READS) */}
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-1 border-b border-zinc-800 pb-2">Free Private Channels (Long Series)</h4>
-                      <p className="text-[11px] text-zinc-400 mb-4">
-                        Free တင်သည့် Private Channel များကို ဒီမှာထည့်ပြီး အောက်ဆုံးရှိ SAVE ALL SETTINGS နှိပ်ပါ။ (VIP Channel များကို မထည့်ရပါ)
-                      </p>
-                      <div className="space-y-3">
-                        {siteConfig.freePrivateChannels?.map((ch, idx) => (
-                          <div key={ch.id} className="flex flex-col gap-2 p-3 bg-black/40 rounded-xl border border-zinc-800">
-                            <div className="flex flex-col sm:flex-row items-center gap-2">
-                              <input
-                                type="text"
-                                placeholder="Channel Name"
-                                value={ch.name}
-                                onChange={e => {
-                                  const updated = [...(siteConfig.freePrivateChannels || [])];
-                                  updated[idx] = { ...updated[idx], name: e.target.value };
-                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
-                                }}
-                                className="w-full sm:flex-1 bg-black border border-zinc-700 p-2 rounded-lg text-xs text-[#fcd385] font-bold focus:outline-none focus:border-[#fcd385]"
-                              />
-                              <input
-                                type="text"
-                                placeholder="Channel ID"
-                                value={ch.channelId}
-                                onChange={e => {
-                                  const updated = [...(siteConfig.freePrivateChannels || [])];
-                                  updated[idx] = { ...updated[idx], channelId: e.target.value };
-                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
-                                }}
-                                className="w-full sm:w-36 bg-black border border-zinc-700 p-2 rounded-lg text-xs text-blue-300 font-mono focus:outline-none focus:border-[#fcd385]"
-                              />
-                              <button
-                                onClick={() => {
-                                  const updated = (siteConfig.freePrivateChannels || []).filter(c => c.id !== ch.id);
-                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
-                                }}
-                                className="w-full sm:w-auto p-2 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition flex justify-center"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                            <input
-                              type="text"
-                              placeholder="Invite Link (https://t.me/+...)"
-                              value={ch.inviteUrl}
-                              onChange={e => {
-                                const updated = [...(siteConfig.freePrivateChannels || [])];
-                                updated[idx] = { ...updated[idx], inviteUrl: e.target.value };
-                                setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
-                              }}
-                              className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex flex-col gap-2 mt-4 pt-4 border-t border-zinc-800">
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            placeholder="Channel Name (e.g. BL Free 1)"
-                            value={newFreeChannel.name}
-                            onChange={e => setNewFreeChannel({ ...newFreeChannel, name: e.target.value })}
-                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/2"
-                          />
-                          <input
-                            type="text"
-                            placeholder="Post Link (t.me/c/...) သို့ Channel ID"
-                            value={newFreeChannel.channelId}
-                            onChange={e => setNewFreeChannel({ ...newFreeChannel, channelId: e.target.value })}
-                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-1/2"
-                          />
-                        </div>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            placeholder="Channel Invite Link (https://t.me/+...)"
-                            value={newFreeChannel.inviteUrl}
-                            onChange={e => setNewFreeChannel({ ...newFreeChannel, inviteUrl: e.target.value })}
-                            className="bg-black border border-zinc-700 p-2 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:flex-1"
-                          />
-                          <button
-                            onClick={() => {
-                              const cleanId = extractPrivateChannelId(newFreeChannel.channelId);
-                              const cleanInvite = newFreeChannel.inviteUrl.trim();
-                              if (!cleanId || !cleanInvite) {
-                                return showToast('Post Link / Channel ID နှင့် Invite Link ၂ ခုလုံး ထည့်ပေးပါ။');
-                              }
-                              const existing = siteConfig.freePrivateChannels || [];
-                              if (existing.some(c => extractPrivateChannelId(c.channelId) === cleanId)) {
-                                return showToast('ဤ Private Channel ID သည် ထည့်ပြီးသား ဖြစ်နေပါသည်။');
-                              }
-                              setSiteConfig({
-                                ...siteConfig,
-                                freePrivateChannels: [
-                                  ...existing,
-                                  {
-                                    id: Date.now().toString(),
-                                    channelId: cleanId,
-                                    name: newFreeChannel.name.trim() || `Free Channel (${cleanId})`,
-                                    inviteUrl: cleanInvite
-                                  }
-                                ]
-                              });
-                              setNewFreeChannel({ channelId: '', name: '', inviteUrl: '' });
-                              showToast('Channel ထည့်ပြီးပါပြီ။ SAVE ALL SETTINGS နှိပ်သိမ်းပေးပါ။');
-                            }}
-                            className="bg-[#fcd385] text-black px-5 py-2 rounded-lg text-sm font-bold w-full sm:w-auto"
-                          >
-                            {t.addBtn}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+              <div className="animate-fade-in space-y-5">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    {activeSettingsSection !== 'menu' && (
+                      <button onClick={() => setActiveSettingsSection('menu')} className="a5d-btn a5d-slate text-xs px-3.5 py-2">
+                        <ChevronLeft className="w-4 h-4"/> {lang === 'en' ? 'All Settings' : 'Setting အားလုံး'}
+                      </button>
+                    )}
+                    <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#f43f5e] pl-3">{t.adminTabSettings}</h3>
                   </div>
-
-                  <div className="space-y-6">
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Payment Methods (QR Codes)</h4>
-                      
-                      {paymentProviders.banks.length > 0 && <p className="text-xs text-zinc-400 mb-2 mt-4 font-bold uppercase tracking-wider">{t.payBank}</p>}
-                      <div className="space-y-3">
-                        {paymentProviders.banks.map((p, idx) => (
-                          <div key={p.id} className="bg-black/40 p-3 rounded-lg border border-zinc-800 space-y-2">
-                             <div className="flex items-center justify-between">
-                               <div className="flex items-center gap-3 w-40">
-                                 {p.logo ? (
-                                    <img src={p.logo} alt={p.name} className="w-8 h-8 object-contain rounded-full bg-white p-0.5" />
-                                 ) : (
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-lg ${p.color}`}>{p.name[0]}</div>
-                                 )}
-                                 <span className="text-white font-bold text-sm">{p.name}</span>
-                               </div>
-                               <button onClick={() => setConfirmModal({
-                                  message: "Delete this bank provider?",
-                                  onConfirm: () => setPaymentProviders({...paymentProviders, banks: paymentProviders.banks.filter((b:any) => b.id !== p.id)})
-                               })} className="p-1.5 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition"><Trash2 className="w-4 h-4"/></button>
-                             </div>
-                             <div className="flex flex-col gap-2 mt-2">
-                               <input type="text" placeholder={t.qrLinkPlaceholder} value={p.qrImage || ''} onChange={e => {
-                                   const newBanks = [...paymentProviders.banks]; newBanks[idx].qrImage = e.target.value;
-                                   setPaymentProviders({...paymentProviders, banks: newBanks});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
-                               <input type="text" placeholder="Account Number..." value={p.accountNo || ''} onChange={e => {
-                                   const newBanks = [...paymentProviders.banks]; newBanks[idx].accountNo = e.target.value;
-                                   setPaymentProviders({...paymentProviders, banks: newBanks});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
-                               <input type="text" placeholder="Logo Image URL (Optional)..." value={p.logo || ''} onChange={e => {
-                                   const newBanks = [...paymentProviders.banks]; newBanks[idx].logo = e.target.value;
-                                   setPaymentProviders({...paymentProviders, banks: newBanks});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-zinc-400 focus:outline-none focus:border-[#fcd385]" />
-                             </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {paymentProviders.ewallets.length > 0 && <p className="text-xs text-zinc-400 mb-2 mt-6 font-bold uppercase tracking-wider">{t.payEwallet}</p>}
-                      <div className="space-y-3">
-                        {paymentProviders.ewallets.map((p, idx) => (
-                          <div key={p.id} className="bg-black/40 p-3 rounded-lg border border-zinc-800 space-y-2">
-                             <div className="flex items-center justify-between">
-                               <div className="flex items-center gap-3 w-40">
-                                 {p.logo ? (
-                                    <img src={p.logo} alt={p.name} className="w-8 h-8 object-contain rounded-full bg-white p-0.5" />
-                                 ) : (
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-lg ${p.color}`}>{p.name[0]}</div>
-                                 )}
-                                 <span className="text-white font-bold text-sm">{p.name}</span>
-                               </div>
-                               <button onClick={() => setConfirmModal({
-                                  message: "Delete this E-Wallet provider?",
-                                  onConfirm: () => setPaymentProviders({...paymentProviders, ewallets: paymentProviders.ewallets.filter((e:any) => e.id !== p.id)})
-                               })} className="p-1.5 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition"><Trash2 className="w-4 h-4"/></button>
-                             </div>
-                             <div className="flex flex-col gap-2 mt-2">
-                               <input type="text" placeholder={t.qrLinkPlaceholder} value={p.qrImage || ''} onChange={e => {
-                                   const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].qrImage = e.target.value;
-                                   setPaymentProviders({...paymentProviders, ewallets: newEwallets});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
-                               <input type="text" placeholder="Account Number (Phone)..." value={p.accountNo || ''} onChange={e => {
-                                   const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].accountNo = e.target.value;
-                                   setPaymentProviders({...paymentProviders, ewallets: newEwallets});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
-                               <input type="text" placeholder="Logo Image URL (Optional)..." value={p.logo || ''} onChange={e => {
-                                   const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].logo = e.target.value;
-                                   setPaymentProviders({...paymentProviders, ewallets: newEwallets});
-                                 }} className="w-full bg-black border border-zinc-700 p-2 rounded-lg text-xs text-zinc-400 focus:outline-none focus:border-[#fcd385]" />
-                             </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-6 pt-4 border-t border-zinc-800 flex flex-col sm:flex-row gap-2">
-                        <input type="text" placeholder="Name (e.g. KBZ Pay)" value={newProvider.name || ''} onChange={e => setNewProvider({...newProvider, name: e.target.value})} className="bg-black border border-zinc-700 p-2.5 rounded-lg flex-1 text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                        <input type="text" placeholder="Account No" value={newProvider.accountNo || ''} onChange={e => setNewProvider({...newProvider, accountNo: e.target.value})} className="bg-black border border-zinc-700 p-2.5 rounded-lg flex-1 text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                        <select value={newProvider.type || ''} onChange={e => setNewProvider({...newProvider, type: e.target.value})} className="bg-black border border-zinc-700 p-2.5 rounded-lg text-sm text-white focus:outline-none focus:border-[#fcd385] w-full sm:w-auto">
-                          <option value="banks">Bank</option>
-                          <option value="ewallets">E-Wallet</option>
-                        </select>
-                        <button onClick={() => {
-                          if(newProvider.name.trim()) {
-                            const newProv = { id: 'prov-'+Date.now(), name: newProvider.name, qrImage: '', color: 'bg-zinc-600', accountNo: newProvider.accountNo, logo: newProvider.logo };
-                            if (newProvider.type === 'banks') {
-                              setPaymentProviders({...paymentProviders, banks: [...paymentProviders.banks, newProv]});
-                            } else {
-                              setPaymentProviders({...paymentProviders, ewallets: [...paymentProviders.ewallets, newProv]});
-                            }
-                            setNewProvider({ name: '', type: 'banks', accountNo: '', logo: '' });
-                            showToast("Payment method added.");
-                          }
-                        }} className="bg-[#fcd385] px-4 py-2 sm:py-0 rounded-lg text-black text-sm font-bold w-full sm:w-auto">{t.addBtn}</button>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Manage Categories</h4>
-                      <div className="flex gap-2 mb-4">
-                         <input type="text" value={newCategory || ''} onChange={(e) => setNewCategory(e.target.value)} placeholder={t.newCatName} className="bg-black border border-zinc-700 p-2.5 rounded-lg flex-1 text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                         <button onClick={() => {if(newCategory && !categories.includes(newCategory)){ setCategories([...categories, newCategory]); setNewCategory(''); showToast('Category Added');}}} className="bg-[#fcd385] px-5 rounded-lg text-black text-sm font-bold">{t.addBtn}</button>
-                      </div>
-                      <div className="space-y-2.5">
-                        {categories.map((c, idx) => (
-                          <div key={c} className="flex flex-col gap-2 bg-black p-3 rounded-lg border border-zinc-800">
-                             <div className="flex justify-between items-center">
-                               <div className="flex items-center gap-2.5">
-                                 {c !== 'All' && siteConfig.categoryImages?.[c] && (
-                                   <img src={siteConfig.categoryImages[c]} alt={c} className="w-8 h-10 object-cover rounded border border-zinc-700 shrink-0" />
-                                 )}
-                                 <span className="text-sm text-white font-bold">{c}</span>
-                               </div>
-                               {c !== 'All' && (
-                                 <div className="flex items-center gap-1.5">
-                                   {/* အပေါ်ရွှေ့ရန် ခလုတ် (▲) */}
-                                   {idx > 1 && (
-                                     <button onClick={() => {
-                                       const newCats = [...categories];
-                                       const temp = newCats[idx - 1];
-                                       newCats[idx - 1] = newCats[idx];
-                                       newCats[idx] = temp;
-                                       setCategories(newCats);
-                                     }} className="p-1.5 bg-blue-900/30 rounded text-blue-400 hover:bg-blue-900 transition text-xs font-black shadow-inner" title="Move Up">▲</button>
-                                   )}
-                                   {/* အောက်ရွှေ့ရန် ခလုတ် (▼) */}
-                                   {idx < categories.length - 1 && (
-                                     <button onClick={() => {
-                                       const newCats = [...categories];
-                                       const temp = newCats[idx + 1];
-                                       newCats[idx + 1] = newCats[idx];
-                                       newCats[idx] = temp;
-                                       setCategories(newCats);
-                                     }} className="p-1.5 bg-blue-900/30 rounded text-blue-400 hover:bg-blue-900 transition text-xs font-black shadow-inner" title="Move Down">▼</button>
-                                   )}
-                                   {/* ဖျက်ရန် ခလုတ် */}
-                                   <button onClick={() => setConfirmModal({
-                                      message: t.confirmDelDesc,
-                                      onConfirm: () => setCategories(categories.filter(cat => cat !== c))
-                                   })} className="p-1.5 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition ml-2"><Trash2 className="w-4 h-4"/></button>
-                                 </div>
-                               )}
-                             </div>
-                             {c !== 'All' && (
-                               <input
-                                 type="text"
-                                 placeholder="Category Cover Image URL..."
-                                 value={siteConfig.categoryImages?.[c] || ''}
-                                 onChange={e => setSiteConfig({
-                                   ...siteConfig,
-                                   categoryImages: {
-                                     ...(siteConfig.categoryImages || {}),
-                                     [c]: e.target.value
-                                   }
-                                 })}
-                                 className="w-full bg-zinc-900 border border-zinc-700 p-2 rounded-lg text-xs text-zinc-300 focus:outline-none focus:border-[#fcd385]"
-                               />
-                             )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* NEW PLATFORM MANAGE SECTION */}
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 border-b border-zinc-800 pb-2">Manage Platforms (Link Types)</h4>
-                      <div className="flex gap-2 mb-4">
-                         <input type="text" value={newPlatform || ''} onChange={(e) => setNewPlatform(e.target.value)} placeholder="New Platform Name..." className="bg-black border border-zinc-700 p-2.5 rounded-lg flex-1 text-sm text-white focus:outline-none focus:border-[#fcd385]" />
-                         <button onClick={() => {if(newPlatform && !platforms.includes(newPlatform)){ setPlatforms([...platforms, newPlatform]); setNewPlatform(''); showToast('Platform Added');}}} className="bg-[#fcd385] px-5 rounded-lg text-black text-sm font-bold">{t.addBtn}</button>
-                      </div>
-                      <div className="space-y-2">
-                        {platforms.map(p => (
-                          <div key={p} className="flex justify-between items-center bg-black p-3 rounded-lg border border-zinc-800">
-                             <span className="text-sm text-white font-bold">{p}</span>
-                             <button onClick={() => setConfirmModal({
-                                message: t.confirmDelDesc,
-                                onConfirm: () => setPlatforms(platforms.filter(plat => plat !== p))
-                             })} className="p-1.5 bg-red-900/30 rounded text-red-400 hover:bg-red-900 transition"><Trash2 className="w-4 h-4"/></button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="flex justify-end pt-4">
-                  <button onClick={handleSaveAllSettings} className="bg-[#fcd385] text-[#3e0a0a] px-10 py-3.5 rounded-xl text-sm font-black hover:brightness-110 transition shadow-lg">
-                    SAVE ALL SETTINGS
+                  <button onClick={handleSaveAllSettings} className="a5d-btn a5d-teal px-6 py-2.5 text-sm">
+                    💾 SAVE ALL SETTINGS
                   </button>
                 </div>
+
+                {activeSettingsSection === 'menu' ? (
+                  <div className="admin-5d-panel p-5">
+                    <p className="text-xs font-semibold text-[#486581] mb-4">
+                      {lang === 'en'
+                        ? 'Select any setting card below to view, edit, or add items cleanly.'
+                        : 'ပြင်ဆင်လိုသော သို့မဟုတ် အသစ်ထပ်ထည့်လိုသော အကွက်ကို နှိပ်၍ ဝင်ရောက်စီမံနိုင်ပါသည်။'}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <button type="button" onClick={() => setActiveSettingsSection('payments')} className="a5d-set-box bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] border border-[#f59e0b] border-l-4 border-l-[#d97706] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#d97706]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white flex items-center justify-center shadow"><CreditCard className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#92400e] border border-[#fcd34d]">
+                            {paymentProviders.banks.length + paymentProviders.ewallets.length} {lang === 'en' ? 'items' : 'ခု'}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#78350f]">Payment Methods</h4>
+                          <p className="text-xs text-[#92400e]/80 mt-1">
+                            {lang === 'en' ? 'Banks, E-Wallets, QR Codes & Account Nos' : 'ဘဏ်၊ E-Wallet၊ QR Code နှင့် အကောင့်နံပါတ်များ'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#b45309] flex items-center gap-1 pt-1 border-t border-[#fcd34d]/60">
+                          {lang === 'en' ? 'Manage Payments' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('contacts')} className="a5d-set-box bg-gradient-to-b from-[#f0f9ff] to-[#dbeafe] border border-[#38bdf8] border-l-4 border-l-[#0284c7] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#0284c7]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#38bdf8] to-[#0369a1] text-white flex items-center justify-center shadow"><Phone className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#0c4a6e] border border-[#7dd3fc]">
+                            {(siteConfig.socialLinks || []).length} {lang === 'en' ? 'links' : 'ခု'}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#0c4a6e]">Contact Links</h4>
+                          <p className="text-xs text-[#0369a1]/80 mt-1">
+                            {lang === 'en' ? 'Facebook, Telegram, Viber & Custom Links' : 'Facebook၊ Telegram၊ Viber ဆက်သွယ်ရန် Link များ'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#0369a1] flex items-center gap-1 pt-1 border-t border-[#7dd3fc]/60">
+                          {lang === 'en' ? 'Manage Contacts' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('categories')} className="a5d-set-box bg-gradient-to-b from-[#ecfdf5] to-[#d1fae5] border border-[#34d399] border-l-4 border-l-[#059669] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#059669]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#34d399] to-[#047857] text-white flex items-center justify-center shadow"><ListVideo className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#065f46] border border-[#6ee7b7]">
+                            {categories.length} {lang === 'en' ? 'cats' : 'ခု'}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#065f46]">Manage Categories</h4>
+                          <p className="text-xs text-[#047857]/80 mt-1">
+                            {lang === 'en' ? 'Add, reorder (▲▼) & set Category Cover Images' : 'အမျိုးအစား အသစ်ထည့်၊ အစဉ်စီ နှင့် Cover ပုံထည့်ရန်'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#047857] flex items-center gap-1 pt-1 border-t border-[#6ee7b7]/60">
+                          {lang === 'en' ? 'Manage Categories' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('freeChannels')} className="a5d-set-box bg-gradient-to-b from-[#faf5ff] to-[#ede9fe] border border-[#c084fc] border-l-4 border-l-[#7c3aed] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#7c3aed]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#a855f7] to-[#6d28d9] text-white flex items-center justify-center shadow"><Send className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#581c87] border border-[#d8b4fe]">
+                            {(siteConfig.freePrivateChannels || []).length} {lang === 'en' ? 'ch' : 'ခု'}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#581c87]">Free Private Channels (Long Series)</h4>
+                          <p className="text-xs text-[#6d28d9]/80 mt-1">
+                            {lang === 'en' ? 'Free Private Channel IDs & Invite Links' : 'Free တင်သည့် Private Channel ID နှင့် Invite Link များ'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#6d28d9] flex items-center gap-1 pt-1 border-t border-[#d8b4fe]/60">
+                          {lang === 'en' ? 'Manage Channels' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('platforms')} className="a5d-set-box bg-gradient-to-b from-[#f0fdfa] to-[#ccfbf1] border border-[#2dd4bf] border-l-4 border-l-[#0d9488] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#0d9488]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#14b8a6] to-[#0f766e] text-white flex items-center justify-center shadow"><Link2 className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#115e59] border border-[#5eead4]">
+                            {platforms.length} {lang === 'en' ? 'types' : 'ခု'}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#115e59]">Manage Platforms</h4>
+                          <p className="text-xs text-[#0f766e]/80 mt-1">
+                            {lang === 'en' ? 'Episode Watch Link Types (Telegram, FB, Drive...)' : 'အပိုင်းကြည့်ရန် Link အမျိုးအစားများ'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#0f766e] flex items-center gap-1 pt-1 border-t border-[#5eead4]/60">
+                          {lang === 'en' ? 'Manage Platforms' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('marquee')} className="a5d-set-box bg-gradient-to-b from-[#eff6ff] to-[#dbeafe] border border-[#60a5fa] border-l-4 border-l-[#2563eb] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#2563eb]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white flex items-center justify-center shadow"><Bell className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#1e3a8a] border border-[#93c5fd]">EN / MM</span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#1e3a8a]">Marquee Announcement</h4>
+                          <p className="text-xs text-[#1d4ed8]/80 mt-1 line-clamp-2">
+                            {siteConfig.marqueeMm || siteConfig.marqueeEn || 'Header scrolling announcement text'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#1d4ed8] flex items-center gap-1 pt-1 border-t border-[#93c5fd]/60">
+                          {lang === 'en' ? 'Edit Marquee' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('depositGuide')} className="a5d-set-box bg-gradient-to-b from-[#f5f3ff] to-[#e0e7ff] border border-[#818cf8] border-l-4 border-l-[#4f46e5] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#4f46e5]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#6366f1] to-[#4338ca] text-white flex items-center justify-center shadow"><Info className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#312e81] border border-[#c7d2fe]">EN / MM</span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#312e81]">Deposit Guide</h4>
+                          <p className="text-xs text-[#4338ca]/80 mt-1 line-clamp-2">
+                            {lang === 'en' ? 'Step-by-step deposit instructions for users' : 'ငွေသွင်းနည်း လမ်းညွှန်စာသားများ ပြင်ဆင်ရန်'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#4338ca] flex items-center gap-1 pt-1 border-t border-[#c7d2fe]/60">
+                          {lang === 'en' ? 'Edit Guide' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+
+                      <button type="button" onClick={() => setActiveSettingsSection('notice')} className="a5d-set-box bg-gradient-to-b from-[#fff1f2] to-[#ffe4e6] border border-[#fb7185] border-l-4 border-l-[#e11d48] shadow-[inset_0_2px_2px_rgba(255,255,255,0.9),0_3px_0_#e11d48]">
+                        <div className="flex items-center justify-between w-full">
+                          <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#f43f5e] to-[#be123c] text-white flex items-center justify-center shadow"><AlertCircle className="w-5 h-5"/></span>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/80 text-[#881337] border border-[#fda4af]">EN / MM</span>
+                        </div>
+                        <div>
+                          <h4 className="text-base font-bold text-[#881337]">Important Notice</h4>
+                          <p className="text-xs text-[#be123c]/80 mt-1 line-clamp-2">
+                            {lang === 'en' ? 'Payment warning notice displayed on deposit form' : 'ငွေလွှဲဖောင်ပေါ်မှ အရေးကြီးသတိပေးချက် စာသားများ'}
+                          </p>
+                        </div>
+                        <div className="text-xs font-bold text-[#be123c] flex items-center gap-1 pt-1 border-t border-[#fda4af]/60">
+                          {lang === 'en' ? 'Edit Notice' : 'ဝင်ရောက်ပြင်ဆင်ရန်'} <ChevronRight className="w-4 h-4"/>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="admin-5d-basin p-2.5 flex flex-wrap gap-2">
+                      {[
+                        { key: 'payments', label: '💳 Payment Methods' },
+                        { key: 'contacts', label: '📞 Contact Links' },
+                        { key: 'categories', label: '📂 Categories' },
+                        { key: 'freeChannels', label: '🔒 Free Private Channels' },
+                        { key: 'platforms', label: '🔗 Platforms' },
+                        { key: 'marquee', label: '📢 Marquee' },
+                        { key: 'depositGuide', label: '📖 Deposit Guide' },
+                        { key: 'notice', label: '⚠️ Notice' },
+                      ].map(tab => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setActiveSettingsSection(tab.key as any)}
+                          className={`a5d-pill px-3 py-1.5 text-xs ${activeSettingsSection === tab.key ? 'active' : ''}`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {activeSettingsSection === 'marquee' && (
+                      <div className="admin-5d-card p-6 space-y-4">
+                        <h4 className="text-base font-bold text-[#0f3d56] pb-2 border-b border-[#dce6f0]">📢 Marquee / Announcement Text</h4>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">English Version</label>
+                          <input type="text" placeholder="English Version" value={siteConfig.marqueeEn || ''} onChange={e => setSiteConfig({...siteConfig, marqueeEn: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">Myanmar Version (မြန်မာ)</label>
+                          <input type="text" placeholder="Myanmar Version" value={siteConfig.marqueeMm || ''} onChange={e => setSiteConfig({...siteConfig, marqueeMm: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'depositGuide' && (
+                      <div className="admin-5d-card p-6 space-y-4">
+                        <h4 className="text-base font-bold text-[#0f3d56] pb-2 border-b border-[#dce6f0]">📖 Deposit Guide (Side Panel)</h4>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">English Version</label>
+                          <textarea placeholder="English Version" rows={4} value={siteConfig.depositGuideEn || ''} onChange={e => setSiteConfig({...siteConfig, depositGuideEn: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">Myanmar Version (မြန်မာ)</label>
+                          <textarea placeholder="Myanmar Version" rows={4} value={siteConfig.depositGuideMm || ''} onChange={e => setSiteConfig({...siteConfig, depositGuideMm: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'notice' && (
+                      <div className="admin-5d-card p-6 space-y-4">
+                        <h4 className="text-base font-bold text-[#9f1239] pb-2 border-b border-[#fecdd3]">⚠️ Important Notice (Payment Form)</h4>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">English Version</label>
+                          <textarea placeholder="English Version" rows={3} value={siteConfig.paymentWarningEn || ''} onChange={e => setSiteConfig({...siteConfig, paymentWarningEn: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#334e68] mb-1.5">Myanmar Version (မြန်မာ)</label>
+                          <textarea placeholder="Myanmar Version" rows={3} value={siteConfig.paymentWarningMm || ''} onChange={e => setSiteConfig({...siteConfig, paymentWarningMm: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'contacts' && (
+                      <div className="admin-5d-card p-6">
+                        <h4 className="text-base font-bold text-[#0f3d56] mb-4 pb-2 border-b border-[#dce6f0]">📞 Contact Links (Dynamic)</h4>
+                        <div className="space-y-3">
+                          {siteConfig.socialLinks?.map((link, idx) => (
+                             <div key={link.id} className="flex flex-col gap-2 p-3.5 bg-[#f4f8fc] rounded-xl border border-[#c5d6e8]">
+                                <div className="flex flex-col sm:flex-row items-center gap-2">
+                                  <div className="bg-white border border-[#97afc8] p-2 rounded-lg text-sm text-[#0f2942] font-semibold w-full sm:w-40 flex items-center gap-2 shrink-0">
+                                     {link.logo ? <img src={link.logo} alt="" className="w-4 h-4 object-contain" /> : getSocialIcon(link.platform)}
+                                     <span className="truncate">{link.platform}</span>
+                                  </div>
+                                  <input type="text" placeholder="URL Link..." value={link.url} onChange={e => {
+                                      const updated = [...siteConfig.socialLinks];
+                                      updated[idx].url = e.target.value;
+                                      setSiteConfig({...siteConfig, socialLinks: updated});
+                                  }} className="admin-5d-input w-full sm:flex-1 p-2 text-sm" />
+                                  <button onClick={() => {
+                                      const updated = siteConfig.socialLinks.filter(l => l.id !== link.id);
+                                      setSiteConfig({...siteConfig, socialLinks: updated});
+                                  }} className="a5d-btn a5d-red w-full sm:w-auto p-2"><Trash2 className="w-4 h-4"/></button>
+                                </div>
+                                <input type="text" placeholder="Logo URL (Optional)..." value={link.logo || ''} onChange={e => {
+                                    const updated = [...siteConfig.socialLinks];
+                                    updated[idx].logo = e.target.value;
+                                    setSiteConfig({...siteConfig, socialLinks: updated});
+                                }} className="admin-5d-input w-full p-2 text-xs" />
+                             </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2 mt-5 pt-4 border-t border-[#dce6f0]">
+                           <input type="text" placeholder="Name (e.g. WhatsApp)" value={newSocialLink.platform} onChange={e => setNewSocialLink({...newSocialLink, platform: e.target.value})} className="admin-5d-input p-2.5 text-sm w-full sm:w-1/4" />
+                           <input type="text" placeholder="URL Link..." value={newSocialLink.url} onChange={e => setNewSocialLink({...newSocialLink, url: e.target.value})} className="admin-5d-input p-2.5 text-sm w-full sm:w-1/3" />
+                           <input type="text" placeholder="Logo Image URL..." value={newSocialLink.logo} onChange={e => setNewSocialLink({...newSocialLink, logo: e.target.value})} className="admin-5d-input p-2.5 text-sm w-full sm:w-1/3" />
+                           <button onClick={() => {
+                               if (newSocialLink.platform.trim() && newSocialLink.url.trim()) {
+                                   setSiteConfig({
+                                      ...siteConfig,
+                                      socialLinks: [...(siteConfig.socialLinks || []), { id: Date.now().toString(), platform: newSocialLink.platform, url: newSocialLink.url, logo: newSocialLink.logo }]
+                                   });
+                                   setNewSocialLink({ platform: '', url: '', logo: '' });
+                                   showToast('Link added successfully');
+                               }
+                           }} className="a5d-btn a5d-blue px-5 py-2.5 text-sm w-full sm:w-auto">{t.addBtn}</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'freeChannels' && (
+                      <div className="admin-5d-card p-6">
+                        <h4 className="text-base font-bold text-[#581c87] mb-1 pb-2 border-b border-[#e9d5ff]">🔒 Free Private Channels (Long Series)</h4>
+                        <p className="text-xs text-[#486581] bg-[#f5f3ff] border border-[#ddd6fe] rounded-lg px-3 py-2 mt-3 mb-4">
+                          Free တင်သည့် Private Channel များကို ဒီမှာထည့်ပြီး SAVE ALL SETTINGS နှိပ်ပါ။ (VIP Channel များကို မထည့်ရပါ)
+                        </p>
+                        <div className="space-y-3">
+                          {(!siteConfig.freePrivateChannels || siteConfig.freePrivateChannels.length === 0) && (
+                            <p className="text-xs text-[#64748b] text-center py-4 bg-[#f8fbfe] rounded-xl border border-dashed border-[#cbd5e1]">
+                              {lang === 'en' ? 'No Free Private Channels added yet.' : 'Free Private Channel မထည့်ရသေးပါ။'}
+                            </p>
+                          )}
+                          {siteConfig.freePrivateChannels?.map((ch, idx) => (
+                            <div key={ch.id} className="flex flex-col gap-2 p-3.5 bg-[#f8f5ff] rounded-xl border border-[#d8b4fe]">
+                              <div className="flex flex-col sm:flex-row items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Channel Name"
+                                  value={ch.name}
+                                  onChange={e => {
+                                    const updated = [...(siteConfig.freePrivateChannels || [])];
+                                    updated[idx] = { ...updated[idx], name: e.target.value };
+                                    setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                  }}
+                                  className="admin-5d-input w-full sm:flex-1 p-2 text-xs font-semibold"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Channel ID"
+                                  value={ch.channelId}
+                                  onChange={e => {
+                                    const updated = [...(siteConfig.freePrivateChannels || [])];
+                                    updated[idx] = { ...updated[idx], channelId: e.target.value };
+                                    setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                  }}
+                                  className="admin-5d-input w-full sm:w-44 p-2 text-xs font-mono"
+                                />
+                                <button
+                                  onClick={() => {
+                                    const updated = (siteConfig.freePrivateChannels || []).filter(c => c.id !== ch.id);
+                                    setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                  }}
+                                  className="a5d-btn a5d-red w-full sm:w-auto p-2"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                placeholder="Invite Link (https://t.me/+...)"
+                                value={ch.inviteUrl}
+                                onChange={e => {
+                                  const updated = [...(siteConfig.freePrivateChannels || [])];
+                                  updated[idx] = { ...updated[idx], inviteUrl: e.target.value };
+                                  setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
+                                }}
+                                className="admin-5d-input w-full p-2 text-xs"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-col gap-2.5 mt-5 pt-4 border-t border-[#e2ebf4]">
+                          <p className="text-xs font-bold text-[#0f3d56]">➕ {lang === 'en' ? 'Add New Free Private Channel' : 'Free Private Channel အသစ်ထပ်ထည့်ရန်'}</p>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              placeholder="Channel Name (e.g. BL Free 1)"
+                              value={newFreeChannel.name}
+                              onChange={e => setNewFreeChannel({ ...newFreeChannel, name: e.target.value })}
+                              className="admin-5d-input p-2.5 text-sm w-full sm:w-1/2"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Post Link (t.me/c/...) သို့ Channel ID"
+                              value={newFreeChannel.channelId}
+                              onChange={e => setNewFreeChannel({ ...newFreeChannel, channelId: e.target.value })}
+                              className="admin-5d-input p-2.5 text-sm w-full sm:w-1/2"
+                            />
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              placeholder="Channel Invite Link (https://t.me/+...)"
+                              value={newFreeChannel.inviteUrl}
+                              onChange={e => setNewFreeChannel({ ...newFreeChannel, inviteUrl: e.target.value })}
+                              className="admin-5d-input p-2.5 text-sm w-full sm:flex-1"
+                            />
+                            <button
+                              onClick={() => {
+                                const cleanId = extractPrivateChannelId(newFreeChannel.channelId);
+                                const cleanInvite = newFreeChannel.inviteUrl.trim();
+                                if (!cleanId || !cleanInvite) {
+                                  return showToast('Post Link / Channel ID နှင့် Invite Link ၂ ခုလုံး ထည့်ပေးပါ။');
+                                }
+                                const existing = siteConfig.freePrivateChannels || [];
+                                if (existing.some(c => extractPrivateChannelId(c.channelId) === cleanId)) {
+                                  return showToast('ဤ Private Channel ID သည် ထည့်ပြီးသား ဖြစ်နေပါသည်။');
+                                }
+                                setSiteConfig({
+                                  ...siteConfig,
+                                  freePrivateChannels: [
+                                    ...existing,
+                                    {
+                                      id: Date.now().toString(),
+                                      channelId: cleanId,
+                                      name: newFreeChannel.name.trim() || `Free Channel (${cleanId})`,
+                                      inviteUrl: cleanInvite
+                                    }
+                                  ]
+                                });
+                                setNewFreeChannel({ channelId: '', name: '', inviteUrl: '' });
+                                showToast('Channel ထည့်ပြီးပါပြီ။ SAVE ALL SETTINGS နှိပ်သိမ်းပေးပါ။');
+                              }}
+                              className="a5d-btn a5d-purple px-5 py-2.5 text-sm w-full sm:w-auto"
+                            >
+                              {t.addBtn}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'payments' && (
+                      <div className="admin-5d-card p-6">
+                        <h4 className="text-base font-bold text-[#78350f] mb-4 pb-2 border-b border-[#fde68a]">💳 Payment Methods (QR Codes)</h4>
+
+                        {paymentProviders.banks.length > 0 && <p className="text-xs text-[#334e68] mb-2 mt-2 font-bold uppercase tracking-wider">{t.payBank}</p>}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {paymentProviders.banks.map((p, idx) => (
+                            <div key={p.id} className="bg-[#f4f8fc] p-3.5 rounded-xl border border-[#c5d6e8] space-y-2">
+                               <div className="flex items-center justify-between">
+                                 <div className="flex items-center gap-3">
+                                   {p.logo ? (
+                                      <img src={p.logo} alt={p.name} className="w-8 h-8 object-contain rounded-full bg-white p-0.5 border border-[#cbd5e1]" />
+                                   ) : (
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow ${p.color}`}>{p.name[0]}</div>
+                                   )}
+                                   <span className="text-[#0f2942] font-bold text-sm">{p.name}</span>
+                                 </div>
+                                 <button onClick={() => setConfirmModal({
+                                    message: "Delete this bank provider?",
+                                    onConfirm: () => setPaymentProviders({...paymentProviders, banks: paymentProviders.banks.filter((b:any) => b.id !== p.id)})
+                                 })} className="a5d-btn a5d-red p-1.5"><Trash2 className="w-4 h-4"/></button>
+                               </div>
+                               <div className="flex flex-col gap-2 mt-2">
+                                 <input type="text" placeholder={t.qrLinkPlaceholder} value={p.qrImage || ''} onChange={e => {
+                                     const newBanks = [...paymentProviders.banks]; newBanks[idx].qrImage = e.target.value;
+                                     setPaymentProviders({...paymentProviders, banks: newBanks});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                                 <input type="text" placeholder="Account Number..." value={p.accountNo || ''} onChange={e => {
+                                     const newBanks = [...paymentProviders.banks]; newBanks[idx].accountNo = e.target.value;
+                                     setPaymentProviders({...paymentProviders, banks: newBanks});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                                 <input type="text" placeholder="Logo Image URL (Optional)..." value={p.logo || ''} onChange={e => {
+                                     const newBanks = [...paymentProviders.banks]; newBanks[idx].logo = e.target.value;
+                                     setPaymentProviders({...paymentProviders, banks: newBanks});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                               </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {paymentProviders.ewallets.length > 0 && <p className="text-xs text-[#334e68] mb-2 mt-6 font-bold uppercase tracking-wider">{t.payEwallet}</p>}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {paymentProviders.ewallets.map((p, idx) => (
+                            <div key={p.id} className="bg-[#f4f8fc] p-3.5 rounded-xl border border-[#c5d6e8] space-y-2">
+                               <div className="flex items-center justify-between">
+                                 <div className="flex items-center gap-3">
+                                   {p.logo ? (
+                                      <img src={p.logo} alt={p.name} className="w-8 h-8 object-contain rounded-full bg-white p-0.5 border border-[#cbd5e1]" />
+                                   ) : (
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow ${p.color}`}>{p.name[0]}</div>
+                                   )}
+                                   <span className="text-[#0f2942] font-bold text-sm">{p.name}</span>
+                                 </div>
+                                 <button onClick={() => setConfirmModal({
+                                    message: "Delete this E-Wallet provider?",
+                                    onConfirm: () => setPaymentProviders({...paymentProviders, ewallets: paymentProviders.ewallets.filter((e:any) => e.id !== p.id)})
+                                 })} className="a5d-btn a5d-red p-1.5"><Trash2 className="w-4 h-4"/></button>
+                               </div>
+                               <div className="flex flex-col gap-2 mt-2">
+                                 <input type="text" placeholder={t.qrLinkPlaceholder} value={p.qrImage || ''} onChange={e => {
+                                     const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].qrImage = e.target.value;
+                                     setPaymentProviders({...paymentProviders, ewallets: newEwallets});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                                 <input type="text" placeholder="Account Number (Phone)..." value={p.accountNo || ''} onChange={e => {
+                                     const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].accountNo = e.target.value;
+                                     setPaymentProviders({...paymentProviders, ewallets: newEwallets});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                                 <input type="text" placeholder="Logo Image URL (Optional)..." value={p.logo || ''} onChange={e => {
+                                     const newEwallets = [...paymentProviders.ewallets]; newEwallets[idx].logo = e.target.value;
+                                     setPaymentProviders({...paymentProviders, ewallets: newEwallets});
+                                   }} className="admin-5d-input w-full p-2 text-xs" />
+                               </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-6 pt-4 border-t border-[#dce6f0] flex flex-col sm:flex-row gap-2">
+                          <input type="text" placeholder="Name (e.g. KBZ Pay)" value={newProvider.name || ''} onChange={e => setNewProvider({...newProvider, name: e.target.value})} className="admin-5d-input p-2.5 flex-1 text-sm" />
+                          <input type="text" placeholder="Account No" value={newProvider.accountNo || ''} onChange={e => setNewProvider({...newProvider, accountNo: e.target.value})} className="admin-5d-input p-2.5 flex-1 text-sm" />
+                          <select value={newProvider.type || ''} onChange={e => setNewProvider({...newProvider, type: e.target.value})} className="admin-5d-input p-2.5 text-sm w-full sm:w-auto">
+                            <option value="banks">Bank</option>
+                            <option value="ewallets">E-Wallet</option>
+                          </select>
+                          <button onClick={() => {
+                            if(newProvider.name.trim()) {
+                              const newProv = { id: 'prov-'+Date.now(), name: newProvider.name, qrImage: '', color: 'bg-zinc-600', accountNo: newProvider.accountNo, logo: newProvider.logo };
+                              if (newProvider.type === 'banks') {
+                                setPaymentProviders({...paymentProviders, banks: [...paymentProviders.banks, newProv]});
+                              } else {
+                                setPaymentProviders({...paymentProviders, ewallets: [...paymentProviders.ewallets, newProv]});
+                              }
+                              setNewProvider({ name: '', type: 'banks', accountNo: '', logo: '' });
+                              showToast("Payment method added.");
+                            }
+                          }} className="a5d-btn a5d-amber px-5 py-2.5 text-sm w-full sm:w-auto">{t.addBtn}</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'categories' && (
+                      <div className="admin-5d-card p-6">
+                        <h4 className="text-base font-bold text-[#065f46] mb-4 pb-2 border-b border-[#bbf7d0]">📂 Manage Categories</h4>
+                        <div className="flex gap-2 mb-4">
+                           <input type="text" value={newCategory || ''} onChange={(e) => setNewCategory(e.target.value)} placeholder={t.newCatName} className="admin-5d-input p-2.5 flex-1 text-sm" />
+                           <button onClick={() => {if(newCategory && !categories.includes(newCategory)){ setCategories([...categories, newCategory]); setNewCategory(''); showToast('Category Added');}}} className="a5d-btn a5d-green px-5 py-2.5 text-sm">{t.addBtn}</button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {categories.map((c, idx) => (
+                            <div key={c} className="flex flex-col gap-2 bg-[#f4f8fc] p-3.5 rounded-xl border border-[#c5d6e8]">
+                               <div className="flex justify-between items-center">
+                                 <div className="flex items-center gap-2.5">
+                                   {c !== 'All' && siteConfig.categoryImages?.[c] && (
+                                     <img src={siteConfig.categoryImages[c]} alt={c} className="w-9 h-12 object-cover rounded border border-[#b7c9dc] shrink-0" />
+                                   )}
+                                   <span className="text-sm text-[#0f2942] font-bold">{c}</span>
+                                 </div>
+                                 {c !== 'All' && (
+                                   <div className="flex items-center gap-1.5">
+                                     {idx > 1 && (
+                                       <button onClick={() => {
+                                         const newCats = [...categories];
+                                         const temp = newCats[idx - 1];
+                                         newCats[idx - 1] = newCats[idx];
+                                         newCats[idx] = temp;
+                                         setCategories(newCats);
+                                       }} className="a5d-btn a5d-blue px-2 py-1 text-xs" title="Move Up">▲</button>
+                                     )}
+                                     {idx < categories.length - 1 && (
+                                       <button onClick={() => {
+                                         const newCats = [...categories];
+                                         const temp = newCats[idx + 1];
+                                         newCats[idx + 1] = newCats[idx];
+                                         newCats[idx] = temp;
+                                         setCategories(newCats);
+                                       }} className="a5d-btn a5d-blue px-2 py-1 text-xs" title="Move Down">▼</button>
+                                     )}
+                                     <button onClick={() => setConfirmModal({
+                                        message: t.confirmDelDesc,
+                                        onConfirm: () => setCategories(categories.filter(cat => cat !== c))
+                                     })} className="a5d-btn a5d-red p-1.5 ml-1"><Trash2 className="w-4 h-4"/></button>
+                                   </div>
+                                 )}
+                               </div>
+                               {c !== 'All' && (
+                                 <input
+                                   type="text"
+                                   placeholder="Category Cover Image URL..."
+                                   value={siteConfig.categoryImages?.[c] || ''}
+                                   onChange={e => setSiteConfig({
+                                     ...siteConfig,
+                                     categoryImages: {
+                                       ...(siteConfig.categoryImages || {}),
+                                       [c]: e.target.value
+                                     }
+                                   })}
+                                   className="admin-5d-input w-full p-2 text-xs"
+                                 />
+                               )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeSettingsSection === 'platforms' && (
+                      <div className="admin-5d-card p-6">
+                        <h4 className="text-base font-bold text-[#115e59] mb-4 pb-2 border-b border-[#99f6e4]">🔗 Manage Platforms (Link Types)</h4>
+                        <div className="flex gap-2 mb-4">
+                           <input type="text" value={newPlatform || ''} onChange={(e) => setNewPlatform(e.target.value)} placeholder="New Platform Name..." className="admin-5d-input p-2.5 flex-1 text-sm" />
+                           <button onClick={() => {if(newPlatform && !platforms.includes(newPlatform)){ setPlatforms([...platforms, newPlatform]); setNewPlatform(''); showToast('Platform Added');}}} className="a5d-btn a5d-teal px-5 py-2.5 text-sm">{t.addBtn}</button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                          {platforms.map(p => (
+                            <div key={p} className="flex justify-between items-center bg-[#f4f8fc] p-3 rounded-xl border border-[#c5d6e8]">
+                               <span className="text-sm text-[#0f2942] font-semibold">{p}</span>
+                               <button onClick={() => setConfirmModal({
+                                  message: t.confirmDelDesc,
+                                  onConfirm: () => setPlatforms(platforms.filter(plat => plat !== p))
+                               })} className="a5d-btn a5d-red p-1.5"><Trash2 className="w-4 h-4"/></button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-center pt-2">
+                      <button onClick={() => setActiveSettingsSection('menu')} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">
+                        ← {lang === 'en' ? 'Back to Settings Menu' : 'Setting အားလုံးသို့ ပြန်သွားရန်'}
+                      </button>
+                      <button onClick={handleSaveAllSettings} className="a5d-btn a5d-teal px-8 py-2.5 text-sm">
+                        💾 SAVE ALL SETTINGS
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {/* SEPARATED PROMOTIONS TAB */}
             {adminActiveTab === 'promo' && (
               <div className="animate-fade-in space-y-6">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabPromo}</h3>
+                <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#a855f7] pl-3">{t.adminTabPromo}</h3>
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 font-sans">
                   {/* PROMO EDIT SECTION */}
                   <div>
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 mb-4">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 flex items-center gap-2"><Gift className="w-4 h-4"/> {editingPromoId ? "Edit Promotion" : "Add Promotion"}</h4>
+                    <div className="admin-5d-card p-5 mb-4">
+                      <h4 className="text-sm font-bold text-[#0f3d56] mb-4 pb-2 border-b border-[#dce6f0] flex items-center gap-2"><Gift className="w-4 h-4"/> {editingPromoId ? "Edit Promotion" : "Add Promotion"}</h4>
                       
                       {/* ADDED IMAGE SUPPORT FOR PROMOTIONS */}
                       <div className="mb-4">
-                        <label className="text-xs text-zinc-400 mb-2 block font-bold uppercase tracking-wider">Promotion Image URL (Optional)</label>
-                        <input type="text" placeholder="https://..." value={newPromo.image || ''} onChange={e => setNewPromo({...newPromo, image: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" />
+                        <label className="text-xs text-[#334e68] mb-2 block font-semibold uppercase tracking-wider">Promotion Image URL (Optional)</label>
+                        <input type="text" placeholder="https://..." value={newPromo.image || ''} onChange={e => setNewPromo({...newPromo, image: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" />
                       </div>
 
-                      <div className="mb-4 p-3 bg-black/40 rounded-lg border border-zinc-700">
-                        <label className="text-xs text-zinc-400 mb-2 block font-bold uppercase tracking-wider">English</label>
-                        <input type="text" placeholder="Title (EN)" value={newPromo.title_en || ''} onChange={e => setNewPromo({...newPromo, title_en: e.target.value})} className="w-full mb-3 bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" />
-                        <textarea placeholder="Description (EN)" value={newPromo.body_en || ''} onChange={e => setNewPromo({...newPromo, body_en: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" rows={2}/>
+                      <div className="mb-4 p-3.5 bg-[#f4f8fc] rounded-xl border border-[#c5d6e8]">
+                        <label className="text-xs text-[#334e68] mb-2 block font-semibold uppercase tracking-wider">English</label>
+                        <input type="text" placeholder="Title (EN)" value={newPromo.title_en || ''} onChange={e => setNewPromo({...newPromo, title_en: e.target.value})} className="admin-5d-input w-full mb-3 p-2.5 text-sm" />
+                        <textarea placeholder="Description (EN)" value={newPromo.body_en || ''} onChange={e => setNewPromo({...newPromo, body_en: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" rows={2}/>
                       </div>
-                      <div className="mb-4 p-3 bg-black/40 rounded-lg border border-zinc-700">
-                        <label className="text-xs text-zinc-400 mb-2 block font-bold uppercase tracking-wider">Myanmar (မြန်မာ)</label>
-                        <input type="text" placeholder="Title (MM)" value={newPromo.title_mm || ''} onChange={e => setNewPromo({...newPromo, title_mm: e.target.value})} className="w-full mb-3 bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" />
-                        <textarea placeholder="Description (MM)" value={newPromo.body_mm || ''} onChange={e => setNewPromo({...newPromo, body_mm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" rows={2}/>
+                      <div className="mb-4 p-3.5 bg-[#f4f8fc] rounded-xl border border-[#c5d6e8]">
+                        <label className="text-xs text-[#334e68] mb-2 block font-semibold uppercase tracking-wider">Myanmar (မြန်မာ)</label>
+                        <input type="text" placeholder="Title (MM)" value={newPromo.title_mm || ''} onChange={e => setNewPromo({...newPromo, title_mm: e.target.value})} className="admin-5d-input w-full mb-3 p-2.5 text-sm" />
+                        <textarea placeholder="Description (MM)" value={newPromo.body_mm || ''} onChange={e => setNewPromo({...newPromo, body_mm: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" rows={2}/>
                       </div>
                       <div className="flex gap-2">
                         <button onClick={() => {
@@ -3824,8 +4454,8 @@ export default function SweetieWorldApp() {
                           }
                           setNewPromo({title_en:'', body_en:'', title_mm:'', body_mm:'', image: ''}); 
                           showToast(t.msgContentAdded);
-                        }} className="flex-1 bg-[#fcd385] text-black py-2.5 rounded-lg text-sm font-bold">{editingPromoId ? t.updateBtn : t.addBtn}</button>
-                        {editingPromoId && <button onClick={() => {setEditingPromoId(null); setNewPromo({title_en:'', body_en:'', title_mm:'', body_mm:'', image: ''});}} className="px-4 bg-zinc-700 text-white rounded-lg font-bold">{t.cancelBtn}</button>}
+                        }} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">{editingPromoId ? t.updateBtn : t.addBtn}</button>
+                        {editingPromoId && <button onClick={() => {setEditingPromoId(null); setNewPromo({title_en:'', body_en:'', title_mm:'', body_mm:'', image: ''});}} className="a5d-btn a5d-slate px-4 py-2.5 text-sm">{t.cancelBtn}</button>}
                       </div>
                     </div>
                   </div>
@@ -3834,25 +4464,25 @@ export default function SweetieWorldApp() {
                   <div>
                     <div className="space-y-3">
                       <div className="relative w-full">
-                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
                         <input 
                           type="text" placeholder="Search Promotions..." value={adminPromoSearch || ''}
                           onChange={e => setAdminPromoSearch(e.target.value)}
-                          className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                          className="admin-5d-input w-full pl-9 pr-4 py-2.5 text-xs" 
                         />
                       </div>
                       {adminFilteredPromos.map(p => (
-                        <div key={p.id} className="bg-[#1f1f1f] border border-zinc-800 p-3 rounded-lg flex justify-between items-center">
+                        <div key={p.id} className="bg-white border border-[#c5d6e8] p-3.5 rounded-xl flex justify-between items-center shadow-sm">
                            <div className="flex items-center gap-3 overflow-hidden">
                              {p.image && <img src={p.image} alt="Promo" className="w-10 h-10 object-cover rounded shadow" />}
-                             <div className="truncate pr-4 text-sm text-white font-bold">{p.title_en || p.title_mm}</div>
+                             <div className="truncate pr-4 text-sm text-[#0f2942] font-semibold">{p.title_en || p.title_mm}</div>
                            </div>
                            <div className="flex gap-2">
-                             <button onClick={() => {setEditingPromoId(p.id); setNewPromo(p); window.scrollTo(0,0);}} className="p-2 bg-zinc-800 rounded text-blue-400 hover:bg-zinc-700"><Edit className="w-4 h-4"/></button>
+                             <button onClick={() => {setEditingPromoId(p.id); setNewPromo(p); window.scrollTo(0,0);}} className="a5d-btn a5d-blue p-2"><Edit className="w-4 h-4"/></button>
                              <button onClick={() => setConfirmModal({
                                message: t.confirmDelDesc,
                                onConfirm: () => { setPromotions(promotions.filter(x => x.id !== p.id)); showToast(t.msgDeleted); }
-                             })} className="p-2 bg-zinc-800 rounded text-red-400 hover:bg-zinc-700"><Trash2 className="w-4 h-4"/></button>
+                             })} className="a5d-btn a5d-red p-2"><Trash2 className="w-4 h-4"/></button>
                            </div>
                         </div>
                       ))}
@@ -3866,22 +4496,22 @@ export default function SweetieWorldApp() {
             {/* SEPARATED FAQ TAB */}
             {adminActiveTab === 'faq' && (
               <div className="animate-fade-in space-y-6">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{t.adminTabFaq}</h3>
+                <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#3b82f6] pl-3">{t.adminTabFaq}</h3>
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 font-sans">
                   
                   {/* FAQ EDIT SECTION */}
                   <div>
-                    <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 mb-4">
-                      <h4 className="text-sm font-bold text-[#fcd385] mb-4 flex items-center gap-2"><HelpCircle className="w-4 h-4"/> {editingFaqId ? "Edit FAQ" : "Add FAQ"}</h4>
-                      <div className="mb-4 p-3 bg-black/40 rounded-lg border border-zinc-700">
-                        <label className="text-xs text-zinc-400 mb-2 block font-bold uppercase tracking-wider">English</label>
-                        <input type="text" placeholder="Question (EN)" value={newFaq.title_en || ''} onChange={e => setNewFaq({...newFaq, title_en: e.target.value})} className="w-full mb-3 bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" />
-                        <textarea placeholder="Answer (EN)" value={newFaq.body_en || ''} onChange={e => setNewFaq({...newFaq, body_en: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" rows={2}/>
+                    <div className="admin-5d-card p-5 mb-4">
+                      <h4 className="text-sm font-bold text-[#0f3d56] mb-4 pb-2 border-b border-[#dce6f0] flex items-center gap-2"><HelpCircle className="w-4 h-4"/> {editingFaqId ? "Edit FAQ" : "Add FAQ"}</h4>
+                      <div className="mb-4 p-3.5 bg-[#f4f8fc] rounded-xl border border-[#c5d6e8]">
+                        <label className="text-xs text-[#334e68] mb-2 block font-semibold uppercase tracking-wider">English</label>
+                        <input type="text" placeholder="Question (EN)" value={newFaq.title_en || ''} onChange={e => setNewFaq({...newFaq, title_en: e.target.value})} className="admin-5d-input w-full mb-3 p-2.5 text-sm" />
+                        <textarea placeholder="Answer (EN)" value={newFaq.body_en || ''} onChange={e => setNewFaq({...newFaq, body_en: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" rows={2}/>
                       </div>
-                      <div className="mb-4 p-3 bg-black/40 rounded-lg border border-zinc-700">
-                        <label className="text-xs text-zinc-400 mb-2 block font-bold uppercase tracking-wider">Myanmar (မြန်မာ)</label>
-                        <input type="text" placeholder="Question (MM)" value={newFaq.title_mm || ''} onChange={e => setNewFaq({...newFaq, title_mm: e.target.value})} className="w-full mb-3 bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" />
-                        <textarea placeholder="Answer (MM)" value={newFaq.body_mm || ''} onChange={e => setNewFaq({...newFaq, body_mm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 text-sm text-white rounded-lg focus:border-[#fcd385] outline-none" rows={2}/>
+                      <div className="mb-4 p-3.5 bg-[#f4f8fc] rounded-xl border border-[#c5d6e8]">
+                        <label className="text-xs text-[#334e68] mb-2 block font-semibold uppercase tracking-wider">Myanmar (မြန်မာ)</label>
+                        <input type="text" placeholder="Question (MM)" value={newFaq.title_mm || ''} onChange={e => setNewFaq({...newFaq, title_mm: e.target.value})} className="admin-5d-input w-full mb-3 p-2.5 text-sm" />
+                        <textarea placeholder="Answer (MM)" value={newFaq.body_mm || ''} onChange={e => setNewFaq({...newFaq, body_mm: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" rows={2}/>
                       </div>
                       <div className="flex gap-2">
                         <button onClick={() => {
@@ -3893,8 +4523,8 @@ export default function SweetieWorldApp() {
                           }
                           setNewFaq({title_en:'', body_en:'', title_mm:'', body_mm:''}); 
                           showToast(t.msgContentAdded);
-                        }} className="flex-1 bg-[#fcd385] text-black py-2.5 rounded-lg text-sm font-bold">{editingFaqId ? t.updateBtn : t.addBtn}</button>
-                        {editingFaqId && <button onClick={() => {setEditingFaqId(null); setNewFaq({title_en:'', body_en:'', title_mm:'', body_mm:''});}} className="px-4 bg-zinc-700 text-white rounded-lg font-bold">{t.cancelBtn}</button>}
+                        }} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">{editingFaqId ? t.updateBtn : t.addBtn}</button>
+                        {editingFaqId && <button onClick={() => {setEditingFaqId(null); setNewFaq({title_en:'', body_en:'', title_mm:'', body_mm:''});}} className="a5d-btn a5d-slate px-4 py-2.5 text-sm">{t.cancelBtn}</button>}
                       </div>
                     </div>
                   </div>
@@ -3903,22 +4533,22 @@ export default function SweetieWorldApp() {
                   <div>
                     <div className="space-y-3">
                       <div className="relative w-full">
-                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
                         <input 
                           type="text" placeholder="Search FAQs..." value={adminFaqSearch || ''}
                           onChange={e => setAdminFaqSearch(e.target.value)}
-                          className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                          className="admin-5d-input w-full pl-9 pr-4 py-2.5 text-xs" 
                         />
                       </div>
                       {adminFilteredFaqs.map(f => (
-                        <div key={f.id} className="bg-[#1f1f1f] border border-zinc-800 p-3 rounded-lg flex justify-between items-center">
-                           <div className="truncate pr-4 text-sm text-white font-bold">{f.title_en || f.title_mm}</div>
+                        <div key={f.id} className="bg-white border border-[#c5d6e8] p-3.5 rounded-xl flex justify-between items-center shadow-sm">
+                           <div className="truncate pr-4 text-sm text-[#0f2942] font-semibold">{f.title_en || f.title_mm}</div>
                            <div className="flex gap-2">
-                             <button onClick={() => {setEditingFaqId(f.id); setNewFaq(f); window.scrollTo(0,0);}} className="p-2 bg-zinc-800 rounded text-blue-400 hover:bg-zinc-700"><Edit className="w-4 h-4"/></button>
+                             <button onClick={() => {setEditingFaqId(f.id); setNewFaq(f); window.scrollTo(0,0);}} className="a5d-btn a5d-blue p-2"><Edit className="w-4 h-4"/></button>
                              <button onClick={() => setConfirmModal({
                                message: t.confirmDelDesc,
                                onConfirm: () => { setFaqs(faqs.filter(x => x.id !== f.id)); showToast(t.msgDeleted); }
-                             })} className="p-2 bg-zinc-800 rounded text-red-400 hover:bg-zinc-700"><Trash2 className="w-4 h-4"/></button>
+                             })} className="a5d-btn a5d-red p-2"><Trash2 className="w-4 h-4"/></button>
                            </div>
                         </div>
                       ))}
@@ -3930,380 +4560,729 @@ export default function SweetieWorldApp() {
             )}
 
             {adminActiveTab === 'upload' && (
-              <div className="animate-fade-in space-y-6 font-sans">
-                <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3 font-serif">
-                   {editingShowId ? "Edit Movie / Series" : t.uploadVid}
-                </h3>
-                
-                <div className="bg-[#1f1f1f] p-5 md:p-8 rounded-2xl border border-zinc-800 shadow-xl">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">{t.titleEnPlaceholder}</label>
-                      <input type="text" value={newVideo.title_en || ''} onChange={e => setNewVideo({...newVideo, title_en: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">{t.titleMmPlaceholder}</label>
-                      <input type="text" value={newVideo.title_mm || ''} onChange={e => setNewVideo({...newVideo, title_mm: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">{t.imgPlaceholder}</label>
-                      <input type="text" value={newVideo.image || ''} onChange={e => setNewVideo({...newVideo, image: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">Category</label>
-                      <select value={newVideo.category || categories[0]} onChange={e => setNewVideo({...newVideo, category: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white outline-none">
-                        {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">Series Type (ကားအမျိုးအစား)</label>
-                      <select value={newVideo.seriesType || 'long'} onChange={e => setNewVideo({...newVideo, seriesType: e.target.value as 'long'|'mini'})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white outline-none">
-                        <option value="long">Long Series (Channel ထဲ ထည့်မည်)</option>
-                        <option value="mini">Mini Series (တစ်ပိုင်းချင်း Bot ဖြင့်ပို့မည်)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[#fcd385] mb-1.5 font-bold flex items-center gap-1"><Lock className="w-3 h-3"/> {t.tgLinkPlaceholder}</label>
-                      <input type="text" placeholder="https://t.me/..." value={newVideo.vipTelegramLink || ''} onChange={e => setNewVideo({...newVideo, vipTelegramLink: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" disabled={newVideo.seriesType === 'mini'} />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-zinc-400 mb-1.5">Point Price (Per Unreleased Ep)</label>
-                      <input type="number" min="0" value={newVideo.pointsPerEp ?? 20} onChange={e => setNewVideo({...newVideo, pointsPerEp: e.target.value === '' ? 0 : Number(e.target.value)})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-zinc-400 mb-1.5">{t.descPlaceholder}</label>
-                      <textarea value={newVideo.description || ''} onChange={e => setNewVideo({...newVideo, description: e.target.value})} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-[#fcd385]" rows={3} />
-                    </div>
-                    
-                    <div className="md:col-span-2">
-                      <label className="block text-zinc-400 mb-1.5">{t.totEps}</label>
-                      <div className="flex gap-2">
-                        <input type="number" min="0" value={epCount ?? 0} onChange={e => setEpCount(e.target.value === '' ? 0 : Number(e.target.value))} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white flex-1 focus:outline-none focus:border-[#fcd385]" />
-                        <button onClick={() => {
-                          // PRESERVE EXISTING LINKS LOGIC
-                          const existingEps = newVideo.episodes || [];
-                          const newEps = [...existingEps];
-                          
-                          if (epCount > newEps.length) {
-                             // Add new empty slots
-                             for(let i = newEps.length + 1; i <= epCount; i++) {
-                                newEps.push({epLabel: `EP ${i}`, links: [], releaseDateRaw: '', releaseDate: ''});
-                             }
-                          } else if (epCount < newEps.length) {
-                             // Truncate if reduced
-                             newEps.length = epCount;
-                          }
-                          
-                          setNewVideo({...newVideo, totalEpisodes: epCount, episodes: newEps, pointsPerEp: newVideo.pointsPerEp ?? 20});
-                        }} className="bg-zinc-700 hover:bg-zinc-600 px-4 py-2 rounded-lg text-white font-bold transition">{t.genSlots}</button>
-                      </div>
-                    </div>
-
+              <div className="animate-fade-in space-y-5">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#22c55e] pl-3">
+                     {editingShowId ? (lang === 'en' ? 'Edit Movie / Series' : 'ဇာတ်ကား ပြင်ဆင်ရန်') : t.uploadVid}
+                  </h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setUploadShowAll(prev => !prev)}
+                      className="a5d-btn a5d-slate text-xs px-3.5 py-2"
+                    >
+                      {uploadShowAll
+                        ? (lang === 'en' ? '✨ Step-by-Step' : '✨ တစ်ဆင့်ချင်းပြ')
+                        : (lang === 'en' ? '📋 Show All Steps' : '📋 အားလုံးတစ်ခါတည်းပြ')}
+                    </button>
+                    {editingShowId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingShowId(null);
+                          setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20, seriesType: 'long'});
+                          setEpCount(1);
+                          setUploadWizardStep(1);
+                          setUploadShowAll(false);
+                        }}
+                        className="a5d-btn a5d-amber text-xs px-3.5 py-2"
+                      >
+                        ＋ {lang === 'en' ? 'New Upload' : 'အသစ်တင်မည်'}
+                      </button>
+                    )}
                   </div>
+                </div>
 
-                  {newVideo.episodes && (
-                    <div className="mt-8 space-y-4 p-5 rounded-xl border border-zinc-700 bg-black/40">
-                      {newVideo.episodes.length > 0 && <h4 className="text-sm font-bold text-[#fcd385] mb-4">Episode Links / Schedule Data</h4>}
-                      {newVideo.episodes.map((ep, idx) => (
-                        <div key={idx} className="flex flex-col gap-3 w-full bg-black p-4 rounded-lg border border-zinc-800">
-                          
-                          {/* Top Row: EP Label, Schedule, Add Link Button */}
-                          <div className="flex flex-wrap items-center gap-3">
-                            <input type="text" value={ep.epLabel || ''} onChange={e => {
-                              const eps = [...newVideo.episodes!]; eps[idx].epLabel = e.target.value; setNewVideo({...newVideo, episodes: eps});
-                            }} className="bg-[#3e1717] text-[#fcd385] text-xs font-bold px-2 py-2.5 rounded w-24 text-center outline-none border border-zinc-800 focus:border-[#fcd385]" />
-                            
-                            <span className="text-zinc-600 text-xs">Schedule:</span>
-                            <div className="flex-1 flex gap-2 min-w-[200px]">
-                              {/* Date Picker (Calendar နဲ့ ရွေးရန်) */}
-                              <div className="relative flex-1">
-                                <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                                <input 
-                                  type="date" 
-                                  value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[0] : (ep.releaseDateRaw || '').split('T')[0]} 
-                                  onChange={e => {
-                                    const eps = [...newVideo.episodes!]; 
-                                    const newDate = e.target.value;
-                                    const oldRaw = eps[idx].releaseDateRaw || '';
-                                    const currentTime = oldRaw.includes('|||') ? oldRaw.split('|||')[1] : '';
-                                    eps[idx].releaseDateRaw = `${newDate}|||${currentTime}`;
-                                    
-                                    const d = new Date(newDate);
-                                    const fd = !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : newDate;
-                                    eps[idx].releaseDate = currentTime ? `${fd} ${currentTime}` : fd;
-                                    setNewVideo({...newVideo, episodes: eps});
-                                  }} 
-                                  className="bg-zinc-900 pl-9 pr-2 py-2.5 rounded text-xs text-white border border-zinc-800 w-full outline-none focus:border-[#fcd385]" 
-                                />
-                              </div>
-                              {/* Time Input (အချိန်ကို ကိုယ်တိုင်ရိုက်ထည့်ရန်) */}
-                              <div className="relative flex-1">
-                                <Clock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                                <input 
-                                  type="text" 
-                                  placeholder="e.g. 9:00 AM"
-                                  value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[1] : ''} 
-                                  onChange={e => {
-                                    const eps = [...newVideo.episodes!]; 
-                                    const oldRaw = eps[idx].releaseDateRaw || '';
-                                    const currentDate = oldRaw.includes('|||') ? oldRaw.split('|||')[0] : oldRaw.split('T')[0];
-                                    const newTime = e.target.value;
-                                    eps[idx].releaseDateRaw = `${currentDate}|||${newTime}`;
-                                    
-                                    const d = new Date(currentDate);
-                                    const fd = currentDate && !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : currentDate;
-                                    eps[idx].releaseDate = newTime ? `${fd} ${newTime}` : fd;
-                                    setNewVideo({...newVideo, episodes: eps});
-                                  }} 
-                                  className="bg-zinc-900 pl-9 pr-2 py-2.5 rounded text-xs text-white border border-zinc-800 w-full outline-none focus:border-[#fcd385]" 
-                                />
-                              </div>
-                            </div>
-
-                           <div className="flex flex-wrap items-center gap-2">
-                              <label className="flex items-center gap-1.5 cursor-pointer bg-purple-900/30 border border-purple-500/50 px-3 py-2 rounded">
-                                 <input type="checkbox" checked={ep.isVipOnly || false} onChange={e => {
-                                     const eps = [...newVideo.episodes!];
-                                     eps[idx].isVipOnly = e.target.checked;
-                                     if (!e.target.checked) {
-                                       delete eps[idx].vipLabel;
-                                       delete eps[idx].vipPoints;
-                                     }
-                                     setNewVideo({...newVideo, episodes: eps});
-                                 }} className="accent-purple-500 w-3 h-3 cursor-pointer" />
-                                 <span className="text-purple-300 text-[10px] font-bold uppercase">VIP Only</span>
-                              </label>
-                              {ep.isVipOnly && (
-                                <>
-                                  <input
-                                    type="text"
-                                    placeholder="VIP Only (စာသားပြောင်းရန်...)"
-                                    value={ep.vipLabel || ''}
-                                    onChange={e => {
-                                      const eps = [...newVideo.episodes!];
-                                      const val = e.target.value;
-                                      if (val) eps[idx].vipLabel = val;
-                                      else delete eps[idx].vipLabel;
-                                      setNewVideo({...newVideo, episodes: eps});
-                                    }}
-                                    className={`px-2.5 py-2 rounded text-xs w-44 outline-none border ${
-                                      ep.vipLabel && ep.vipLabel.trim() !== '' && ep.vipLabel.trim().toLowerCase() !== 'vip only'
-                                        ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-200 focus:border-emerald-400'
-                                        : 'bg-zinc-900 border-purple-500/40 text-white focus:border-purple-400'
-                                    }`}
-                                  />
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    placeholder={`PTS (${newVideo.pointsPerEp ?? 20})`}
-                                    value={ep.vipPoints ?? ''}
-                                    onChange={e => {
-                                      const eps = [...newVideo.episodes!];
-                                      const val = e.target.value;
-                                      if (val === '') delete eps[idx].vipPoints;
-                                      else eps[idx].vipPoints = Math.max(0, Number(val));
-                                      setNewVideo({...newVideo, episodes: eps});
-                                    }}
-                                    className={`px-2.5 py-2 rounded text-xs w-28 outline-none border ${
-                                      ep.vipPoints !== undefined
-                                        ? 'bg-emerald-950/60 border-emerald-500/70 text-emerald-200 focus:border-emerald-400'
-                                        : 'bg-zinc-900 border-zinc-700 text-white focus:border-[#fcd385]'
-                                    }`}
-                                  />
-                                </>
-                              )}
-                            </div>
-
-                            <button onClick={() => {
-    const eps = [...newVideo.episodes!];
-    if(!eps[idx].links) eps[idx].links = [];
-    eps[idx].links.push({platform: platforms.length > 0 ? platforms[0] : 'Other', url: ''});
-    setNewVideo({...newVideo, episodes: eps});
-}} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] px-3 py-2 rounded font-bold uppercase transition flex items-center gap-1"><Plus className="w-3 h-3"/> Add Link</button>
-</div>
-
-{/* AUTO-LINK TAG DISPLAY (NEW) */}
-<div className="w-full flex items-center gap-2 mt-2 bg-blue-900/10 border border-blue-900/30 p-2 rounded-lg">
-  <span className="text-[10px] text-zinc-400 font-bold uppercase">Auto-Link Tag (Telegram တွင်ထည့်ရန်):</span>
-  {editingShowId ? (
-    <code className="text-[11px] text-blue-400 bg-blue-900/30 px-2 py-0.5 rounded font-mono select-all border border-blue-800/50">
-   #{editingShowId}-ep{idx + 1}
-</code>
-  ) : (
-    <span className="text-[10px] text-yellow-500 italic font-bold">Save Movie First to get Tag!</span>
-  )}
-</div>
-                          
-                          {/* Links Row Mapping */}
-                          {ep.links && ep.links.length > 0 && (
-                            <div className="space-y-2 pl-4 border-l-2 border-zinc-800 mt-2">
-                              {ep.links.map((lnk, lIdx) => (
-                                <div key={lIdx} className="flex gap-2 items-center">
-                                   <select value={lnk.platform || ''} onChange={e => {
-                                     const eps = [...newVideo.episodes!];
-                                     eps[idx].links[lIdx].platform = e.target.value;
-                                     setNewVideo({...newVideo, episodes: eps});
-                                   }} className="bg-zinc-800 text-white text-xs p-2 rounded outline-none border border-zinc-700 w-24 sm:w-32">
-                                      {platforms.map(p => <option key={p} value={p}>{p}</option>)}
-                                   </select>
-                                   <input type="text" placeholder="URL..." value={lnk.url || ''} onChange={e => {
-                                     const eps = [...newVideo.episodes!];
-                                     eps[idx].links[lIdx].url = e.target.value;
-                                     setNewVideo({...newVideo, episodes: eps});
-                                   }} className="bg-zinc-900 p-2 rounded text-xs flex-1 text-white border border-zinc-800 outline-none focus:border-[#fcd385]" />
-                                   <button onClick={() => {
-                                     const eps = [...newVideo.episodes!];
-                                     eps[idx].links.splice(lIdx, 1);
-                                     setNewVideo({...newVideo, episodes: eps});
-                                   }} className="p-1.5 bg-red-900/50 rounded text-red-400 hover:bg-red-900 transition"><Trash2 className="w-4 h-4"/></button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      
-                      <div className="flex gap-3 mt-6">
-                        <button onClick={async () => {
-  if(!newVideo.title_en && !newVideo.title_mm) return;
-  
-  // NEW: Bandwidth မကုန်စေဘဲ Search တိကျမြန်ဆန်စေမည့် Optimized Keyword Function
-  const generateKeywords = (str1: string, str2: string) => {
-      const result = new Set<string>();
-      const addSubstrings = (s: string) => {
-          const clean = s.toLowerCase().replace(/\s+/g, '');
-          if (!clean) return;
-          result.add(clean); // နာမည်အပြည့်အစုံဖြင့် ရှာနိုင်ရန်
-          const truncated = clean.substring(0, 35);
-          // စာလုံးအရှည် ၁၅ လုံးအထိ Substring များကိုသာ ထုတ်ယူသဖြင့် Bandwidth 80% သက်သာစေသည်
-          for (let i = 0; i < truncated.length; i++) {
-              const maxLen = Math.min(truncated.length, i + 15);
-              for (let j = i + 1; j <= maxLen; j++) {
-                  result.add(truncated.substring(i, j));
-              }
-          }
-      };
-      if (str1) addSubstrings(str1);
-      if (str2) addSubstrings(str2);
-      return Array.from(result);
-  };
-
-  const itemToSave = {
-    id: editingShowId || `vid-${Date.now()}`,
-    title_en: newVideo.title_en || '', title_mm: newVideo.title_mm || '',
-    image: newVideo.image || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=700',
-    category: newVideo.category || categories[0], description: newVideo.description || '',
-    totalEpisodes: newVideo.totalEpisodes ?? 0, episodes: newVideo.episodes || [],
-    vipTelegramLink: newVideo.vipTelegramLink || '', seriesType: newVideo.seriesType || 'long', pointsPerEp: newVideo.pointsPerEp ?? 20,
-    updatedAt: new Date().toISOString(),
-    searchKeywords: generateKeywords(newVideo.title_en || '', newVideo.title_mm || '') // 👈 အသစ်ပေါင်းထည့်ထားပါသည်
-  };
-
-  isSyncing.current = true; 
-
-  try {
-    // 🌟 အထုပ်လိုက် မသိမ်းတော့ဘဲ သက်ဆိုင်ရာ ဇာတ်ကား Document တစ်ခုတည်းကိုသာ Shows Collection ထဲ သိမ်းမည်
-    await setDoc(doc(db, "Shows", itemToSave.id), itemToSave);
-    categoryCacheRef.current = {};
-    showDetailCacheRef.current = {};
-    await refreshLatestShowsDoc();
-
-    if (editingShowId) {
-      const updatedShows = [itemToSave, ...shows.filter(s => s.id !== editingShowId)];
-      setShows(updatedShows);
-      setEditingShowId(null);
-    } else {
-      const updatedShows = [itemToSave, ...shows];
-      setShows(updatedShows);
-    }
-    
-    showToast(t.msgUploaded);
-    setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20});
-    setAdminActiveTab('uploaded_content');
-    window.scrollTo({top:0, behavior: 'smooth'});
-
-  } catch (error) {
-    console.error("Error uploading content: ", error);
-  } finally {
-    isSyncing.current = false; 
-  }
-}} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1">
-  {editingShowId ? t.updateBtn : t.saveBtn}
-</button>
-                        {editingShowId && (
-                          <button onClick={() => {setEditingShowId(null); setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20});}} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">
-                            {t.cancelBtn}
+                <div className="admin-5d-panel p-5 space-y-4">
+                  {/* 7-Step Guided Progress Bar */}
+                  {!uploadShowAll && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                      {[
+                        { num: 1, label: lang === 'en' ? 'Title' : 'ခေါင်းစဉ်', done: Boolean(newVideo.title_en?.trim() || newVideo.title_mm?.trim()) },
+                        { num: 2, label: lang === 'en' ? 'Image URL' : 'ပုံ Link', done: Boolean(newVideo.image?.trim()) },
+                        { num: 3, label: lang === 'en' ? 'Category' : 'အမျိုးအစား', done: Boolean(newVideo.category || categories[0]) },
+                        { num: 4, label: lang === 'en' ? 'Series Type' : 'Series ပုံစံ', done: Boolean(newVideo.seriesType || 'long') },
+                        { num: 5, label: lang === 'en' ? 'Point Price' : 'Point ဈေး', done: newVideo.pointsPerEp !== undefined },
+                        { num: 6, label: lang === 'en' ? 'Description' : 'အညွှန်း', done: Boolean(newVideo.description?.trim()) },
+                        { num: 7, label: lang === 'en' ? 'Episodes' : 'အပိုင်းများ', done: Boolean(newVideo.episodes && newVideo.episodes.length > 0) },
+                      ].map(step => {
+                        const isActive = uploadWizardStep === step.num;
+                        const isDone = !isActive && step.done && uploadWizardStep > step.num;
+                        return (
+                          <button
+                            key={step.num}
+                            type="button"
+                            onClick={() => setUploadWizardStep(step.num)}
+                            className={`a5d-wiz-btn ${isActive ? 'active' : isDone ? 'done' : ''}`}
+                          >
+                            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                              isActive ? 'bg-[#fef08a] text-[#0c4a6e]' : isDone ? 'bg-[#059669] text-white' : 'bg-[#dce7f3] text-[#1e3a5f]'
+                            }`}>
+                              {isDone ? '✓' : step.num}
+                            </span>
+                            <span className="text-xs font-semibold truncate">{step.label}</span>
                           </button>
-                        )}
-                      </div>
+                        );
+                      })}
                     </div>
                   )}
+
+                  {/* Live Summary Ribbon */}
+                  <div className="admin-5d-basin px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+                    <span className={`px-2.5 py-1 rounded-full font-semibold border ${
+                      (newVideo.title_en || newVideo.title_mm)
+                        ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
+                        : 'bg-[#fffbeb] border-[#f59e0b] text-[#92400e]'
+                    }`}>
+                      🎬 {(newVideo.title_mm || newVideo.title_en) ? (newVideo.title_mm || newVideo.title_en) : (lang === 'en' ? 'No title yet' : 'ခေါင်းစဉ်မထည့်ရသေး')}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-white border border-[#b8cae0] text-[#1e3a5f] font-semibold">
+                      📂 {newVideo.category || categories[0]}
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-full font-semibold border ${
+                      (newVideo.seriesType || 'long') === 'mini'
+                        ? 'bg-[#faf5ff] border-[#c084fc] text-[#581c87]'
+                        : 'bg-[#e0f2fe] border-[#7dd3fc] text-[#0369a1]'
+                    }`}>
+                      {(newVideo.seriesType || 'long') === 'mini' ? '🤖 Mini Series' : '📺 Long Series'}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-[#fef3c7] border border-[#f59e0b] text-[#92400e] font-semibold">
+                      🪙 {newVideo.pointsPerEp ?? 20} PTS/Ep
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-white border border-[#b8cae0] text-[#334e68] font-semibold">
+                      🎞️ {(newVideo.episodes || []).length} EP
+                    </span>
+                  </div>
+
+                  {/* Inner Basin holding White Step Cards */}
+                  <div className="admin-5d-basin p-4 md:p-5 space-y-4">
+
+                    {/* STEP 1: TITLE (EN & MM) */}
+                    {(uploadShowAll || uploadWizardStep === 1) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 1</span>
+                            {lang === 'en' ? 'Enter Movie / Series Title' : 'ဇာတ်ကား ခေါင်းစဉ်ထည့်ရန်'}
+                          </h4>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1.5">{t.titleEnPlaceholder}</label>
+                            <input type="text" placeholder="e.g. Secret Love" value={newVideo.title_en || ''} onChange={e => setNewVideo({...newVideo, title_en: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1.5">{t.titleMmPlaceholder}</label>
+                            <input type="text" placeholder="ဥပမာ - လျှို့ဝှက်အချစ်" value={newVideo.title_mm || ''} onChange={e => setNewVideo({...newVideo, title_mm: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* STEP 2: IMAGE URL (+ LIVE 3:4 PREVIEW) */}
+                    {(uploadShowAll || uploadWizardStep === 2) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 2</span>
+                            {lang === 'en' ? 'Cover Image URL (3:4 Poster Preview)' : 'ပုံ URL ထည့်ရန် (3:4 အစမ်းကြည့်)'}
+                          </h4>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+                          <div className="md:col-span-2 space-y-2">
+                            <label className="block text-xs font-semibold text-[#1e354d]">{t.imgPlaceholder}</label>
+                            <input type="text" placeholder="https://..." value={newVideo.image || ''} onChange={e => setNewVideo({...newVideo, image: e.target.value})} className="admin-5d-input w-full p-3 text-sm" />
+                            <p className="text-xs text-[#5d738a]">
+                              {lang === 'en' ? 'Paste a direct poster image URL. Recommended ratio is 3:4.' : 'Direct Image URL ကို Paste ချထည့်ပါ။ 3:4 Poster Size ဆိုရင် အလှဆုံးဖြစ်ပါမယ်။'}
+                            </p>
+                          </div>
+                          <div className="flex justify-center">
+                            <div className="w-36 aspect-[3/4] rounded-xl overflow-hidden bg-[#edf4fa] border border-[#b7c9dc] shadow-sm flex items-center justify-center">
+                              {newVideo.image ? (
+                                <img src={newVideo.image} alt="Poster Preview" className="w-full h-full object-cover object-top" />
+                              ) : (
+                                <span className="text-xs text-[#64748b] text-center px-3">3:4 Poster Preview</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* STEP 3: CATEGORY */}
+                    {(uploadShowAll || uploadWizardStep === 3) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 3</span>
+                            {lang === 'en' ? 'Select Category' : 'Category (အမျိုးအစား) သတ်မှတ်ရန်'}
+                          </h4>
+                        </div>
+                        <div className="space-y-3">
+                          <select value={newVideo.category || categories[0]} onChange={e => setNewVideo({...newVideo, category: e.target.value})} className="admin-5d-input w-full md:max-w-md p-3 text-sm">
+                            {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                          <div className="flex flex-wrap gap-2">
+                            {categories.map(c => (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() => setNewVideo({...newVideo, category: c})}
+                                className={`a5d-pill px-3.5 py-1.5 text-xs ${(newVideo.category || categories[0]) === c ? 'active' : ''}`}
+                              >
+                                {c}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* STEP 4: SERIES TYPE -> CONDITIONAL VIP TELEGRAM LINK (LONG ONLY!) */}
+                    {(uploadShowAll || uploadWizardStep === 4) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 4</span>
+                            {lang === 'en' ? 'Series Type (Long / Mini)' : 'Series Type (ကားအမျိုးအစား) သတ်မှတ်ရန်'}
+                          </h4>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setNewVideo({...newVideo, seriesType: 'long'})}
+                            className={`p-4 rounded-xl border text-left transition ${
+                              (newVideo.seriesType || 'long') === 'long'
+                                ? 'bg-gradient-to-b from-[#0ea5e9] to-[#0369a1] text-white border-[#7dd3fc] shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_3px_0_#074c74]'
+                                : 'bg-[#f4f8fc] text-[#1e3a5f] border-[#b7c9dc] hover:bg-[#e8f2fc]'
+                            }`}
+                          >
+                            <div className="font-bold text-sm flex items-center gap-2">📺 Long Series (Channel ထဲ ထည့်မည်)</div>
+                            <p className={`text-xs mt-1 ${(newVideo.seriesType || 'long') === 'long' ? 'text-[#e0f2fe]' : 'text-[#5d738a]'}`}>
+                              {lang === 'en' ? 'Includes VIP Telegram Channel Link for full series access.' : 'VIP Telegram Channel Link ထည့်သွင်းပြီး Channel ထဲတိုက်ရိုက်ကြည့်စနစ်'}
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setNewVideo({...newVideo, seriesType: 'mini'})}
+                            className={`p-4 rounded-xl border text-left transition ${
+                              newVideo.seriesType === 'mini'
+                                ? 'bg-gradient-to-b from-[#a855f7] to-[#7e22ce] text-white border-[#d8b4fe] shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_3px_0_#581c87]'
+                                : 'bg-[#f4f8fc] text-[#1e3a5f] border-[#b7c9dc] hover:bg-[#f3ecff]'
+                            }`}
+                          >
+                            <div className="font-bold text-sm flex items-center gap-2">🤖 Mini Series (တစ်ပိုင်းချင်း Bot ဖြင့်ပို့မည်)</div>
+                            <p className={`text-xs mt-1 ${newVideo.seriesType === 'mini' ? 'text-[#f3e8ff]' : 'text-[#5d738a]'}`}>
+                              {lang === 'en' ? 'Bot sends each episode individually (VIP Telegram Link not needed).' : 'တစ်ပိုင်းချင်းစီ Bot မှ ပို့ပေးမည့်စနစ် (VIP Telegram Link ထည့်စရာမလိုပါ)'}
+                            </p>
+                          </button>
+                        </div>
+
+                        {/* ONLY SHOW VIP TELEGRAM LINK WHEN LONG SERIES IS SELECTED */}
+                        {(newVideo.seriesType || 'long') === 'long' && (
+                          <div className="p-4 rounded-xl bg-[#fffbeb] border border-[#fcd34d] border-l-4 border-l-[#d97706] space-y-2 animate-fade-in">
+                            <label className="text-xs text-[#92400e] font-bold flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5"/> {t.tgLinkPlaceholder} (Long Series VIP Channel)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="https://t.me/... or -100..."
+                              value={newVideo.vipTelegramLink || ''}
+                              onChange={e => setNewVideo({...newVideo, vipTelegramLink: e.target.value})}
+                              className="admin-5d-input w-full p-3 text-sm"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* STEP 5: POINT PRICE */}
+                    {(uploadShowAll || uploadWizardStep === 5) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 5</span>
+                            {lang === 'en' ? 'Point Price (Per Unreleased Ep)' : 'Point Price (တစ်ပိုင်းလျှင် ကျသင့်မည့် Point)'}
+                          </h4>
+                        </div>
+                        <div className="space-y-3">
+                          <input type="number" min="0" value={newVideo.pointsPerEp ?? 20} onChange={e => setNewVideo({...newVideo, pointsPerEp: e.target.value === '' ? 0 : Number(e.target.value)})} className="admin-5d-input w-full md:max-w-xs p-3 text-sm font-semibold" />
+                          <div className="flex flex-wrap gap-2">
+                            {[0, 10, 20, 30, 50, 100].map(pt => (
+                              <button
+                                key={pt}
+                                type="button"
+                                onClick={() => setNewVideo({...newVideo, pointsPerEp: pt})}
+                                className={`a5d-pill px-3.5 py-1.5 text-xs ${(newVideo.pointsPerEp ?? 20) === pt ? 'active' : ''}`}
+                              >
+                                {pt} PTS
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* STEP 6: DESCRIPTION */}
+                    {(uploadShowAll || uploadWizardStep === 6) && (
+                      <div className="admin-5d-card p-5 space-y-4">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 6</span>
+                            {t.descPlaceholder}
+                          </h4>
+                        </div>
+                        <textarea
+                          value={newVideo.description || ''}
+                          onChange={e => setNewVideo({...newVideo, description: e.target.value})}
+                          placeholder={lang === 'en' ? 'Write drama synopsis / description...' : 'ဇာတ်လမ်းအကျဉ်း ရေးထည့်ပါ...'}
+                          className="admin-5d-input w-full p-3 text-sm"
+                          rows={4}
+                        />
+                      </div>
+                    )}
+
+                    {/* STEP 7: TOTAL EPISODES + AUTO-SCHEDULE INTERVAL + EPISODE LINKS */}
+                    {(uploadShowAll || uploadWizardStep === 7) && (
+                      <div className="admin-5d-card p-5 space-y-5">
+                        <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
+                          <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1]">Step 7</span>
+                            {lang === 'en' ? 'Total Episodes, Auto Schedule & Links' : 'အပိုင်းအရေအတွက်၊ Auto Schedule နှင့် Link များ'}
+                          </h4>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-[#1e354d] mb-1.5">{t.totEps}</label>
+                          <div className="flex flex-wrap gap-2">
+                            <input type="number" min="0" value={epCount ?? 0} onChange={e => setEpCount(e.target.value === '' ? 0 : Number(e.target.value))} className="admin-5d-input p-2.5 text-sm flex-1 min-w-[140px] max-w-xs" />
+                            <button type="button" onClick={() => {
+                              const existingEps = newVideo.episodes || [];
+                              const newEps = [...existingEps];
+
+                              if (epCount > newEps.length) {
+                                 for(let i = newEps.length + 1; i <= epCount; i++) {
+                                    newEps.push({epLabel: `EP ${i}`, links: [], releaseDateRaw: '', releaseDate: ''});
+                                 }
+                              } else if (epCount < newEps.length) {
+                                 newEps.length = epCount;
+                              }
+
+                              setNewVideo({...newVideo, totalEpisodes: epCount, episodes: newEps, pointsPerEp: newVideo.pointsPerEp ?? 20});
+                            }} className="a5d-btn a5d-blue px-5 py-2.5 text-sm">{t.genSlots}</button>
+                          </div>
+                        </div>
+
+                        {/* ⚡ AUTO-SCHEDULE INTERVAL BAR (Requirement #6) */}
+                        {newVideo.episodes && newVideo.episodes.length > 1 && (
+                          <div className="p-4 rounded-xl bg-[#eef7ff] border border-[#93c5fd] border-l-4 border-l-[#0284c7] space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#0c4a6e] flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 text-[#0284c7]"/>
+                                {lang === 'en'
+                                  ? '⚡ Auto-Fill Remaining Episodes from EP 1 Schedule'
+                                  : '⚡ EP 1 ရက်စွဲ/အချိန်မှ ကျန်အပိုင်းအားလုံး Auto Schedule ဖြည့်ရန်'}
+                              </span>
+                              <span className="text-[11px] font-semibold text-[#0369a1] bg-white px-2.5 py-0.5 rounded-full border border-[#bae6fd]">
+                                EP 1: {newVideo.episodes[0]?.releaseDate || (lang === 'en' ? 'Set Date & Time below first' : 'အောက်က EP 1 မှာ Date/Time အရင်ထည့်ပါ')}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {[
+                                { val: 5, unit: 'minutes' as const, label: '+5 min' },
+                                { val: 10, unit: 'minutes' as const, label: '+10 min' },
+                                { val: 30, unit: 'minutes' as const, label: '+30 min' },
+                                { val: 1, unit: 'hours' as const, label: '+1 hour' },
+                                { val: 1, unit: 'days' as const, label: '+1 day' },
+                                { val: 2, unit: 'days' as const, label: '+2 days' },
+                              ].map(preset => {
+                                const isSel = epAutoIntervalVal === preset.val && epAutoIntervalUnit === preset.unit;
+                                return (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => {
+                                      setEpAutoIntervalVal(preset.val);
+                                      setEpAutoIntervalUnit(preset.unit);
+                                      applyAutoScheduleEpisodes(preset.val, preset.unit);
+                                    }}
+                                    className={`a5d-pill px-3 py-1.5 text-xs ${isSel ? 'active' : ''}`}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <input
+                                type="number"
+                                min="1"
+                                value={epAutoIntervalVal}
+                                onChange={e => setEpAutoIntervalVal(Math.max(1, Number(e.target.value) || 1))}
+                                className="admin-5d-input w-20 px-2.5 py-1.5 text-xs font-semibold"
+                              />
+                              <select
+                                value={epAutoIntervalUnit}
+                                onChange={e => setEpAutoIntervalUnit(e.target.value as 'minutes' | 'hours' | 'days')}
+                                className="admin-5d-input px-3 py-1.5 text-xs"
+                              >
+                                <option value="minutes">{lang === 'en' ? 'Minutes' : 'မိနစ်စီ (Minutes)'}</option>
+                                <option value="hours">{lang === 'en' ? 'Hours' : 'နာရီစီ (Hours)'}</option>
+                                <option value="days">{lang === 'en' ? 'Days' : 'ရက်စီ (Days)'}</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => applyAutoScheduleEpisodes(epAutoIntervalVal, epAutoIntervalUnit)}
+                                className="a5d-btn a5d-amber px-4 py-1.5 text-xs"
+                              >
+                                ⚡ {lang === 'en' ? `Auto-Fill EP 2 → EP ${newVideo.episodes.length}` : `EP 2 → EP ${newVideo.episodes.length} Auto ဖြည့်မည်`}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {newVideo.episodes && (
+                          <div className="space-y-3">
+                            {newVideo.episodes.length > 0 && (
+                              <h4 className="text-sm font-bold text-[#0f3d56]">Episode Links / Schedule Data ({newVideo.episodes.length})</h4>
+                            )}
+                            {newVideo.episodes.map((ep, idx) => (
+                              <div key={idx} className="flex flex-col gap-3 w-full bg-[#f4f8fc] p-4 rounded-xl border border-[#c5d6e8]">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                  <input type="text" value={ep.epLabel || ''} onChange={e => {
+                                    const eps = [...newVideo.episodes!]; eps[idx].epLabel = e.target.value; setNewVideo({...newVideo, episodes: eps});
+                                  }} className="bg-[#e0ecff] text-[#1e40af] text-xs font-bold px-2 py-2 rounded-lg w-24 text-center outline-none border border-[#93c5fd] focus:border-[#0284c7]" />
+
+                                  <span className="text-[#486581] text-xs font-semibold">Schedule:</span>
+                                  <div className="flex-1 flex gap-2 min-w-[220px]">
+                                    <div className="relative flex-1">
+                                      <Calendar className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
+                                      <input
+                                        type="date"
+                                        value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[0] : (ep.releaseDateRaw || '').split('T')[0]}
+                                        onChange={e => {
+                                          const eps = [...newVideo.episodes!];
+                                          const newDate = e.target.value;
+                                          const oldRaw = eps[idx].releaseDateRaw || '';
+                                          const currentTime = oldRaw.includes('|||') ? oldRaw.split('|||')[1] : '';
+                                          eps[idx].releaseDateRaw = `${newDate}|||${currentTime}`;
+
+                                          const d = new Date(newDate);
+                                          const fd = !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : newDate;
+                                          eps[idx].releaseDate = currentTime ? `${fd} ${currentTime}` : fd;
+                                          setNewVideo({...newVideo, episodes: eps});
+                                        }}
+                                        className="admin-5d-input pl-8 pr-2 py-2 text-xs w-full"
+                                      />
+                                    </div>
+                                    <div className="relative flex-1">
+                                      <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
+                                      <input
+                                        type="text"
+                                        placeholder="e.g. 2:00 AM"
+                                        value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[1] : ''}
+                                        onChange={e => {
+                                          const eps = [...newVideo.episodes!];
+                                          const oldRaw = eps[idx].releaseDateRaw || '';
+                                          const currentDate = oldRaw.includes('|||') ? oldRaw.split('|||')[0] : oldRaw.split('T')[0];
+                                          const newTime = e.target.value;
+                                          eps[idx].releaseDateRaw = `${currentDate}|||${newTime}`;
+
+                                          const d = new Date(currentDate);
+                                          const fd = currentDate && !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : currentDate;
+                                          eps[idx].releaseDate = newTime ? `${fd} ${newTime}` : fd;
+                                          setNewVideo({...newVideo, episodes: eps});
+                                        }}
+                                        className="admin-5d-input pl-8 pr-2 py-2 text-xs w-full"
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <label className="flex items-center gap-1.5 cursor-pointer bg-[#f5f3ff] border border-[#c4b5fd] px-3 py-1.5 rounded-lg">
+                                       <input type="checkbox" checked={ep.isVipOnly || false} onChange={e => {
+                                           const eps = [...newVideo.episodes!];
+                                           eps[idx].isVipOnly = e.target.checked;
+                                           if (!e.target.checked) {
+                                             delete eps[idx].vipLabel;
+                                             delete eps[idx].vipPoints;
+                                           }
+                                           setNewVideo({...newVideo, episodes: eps});
+                                       }} className="accent-[#7c3aed] w-3.5 h-3.5 cursor-pointer" />
+                                       <span className="text-[#5b21b6] text-[11px] font-bold uppercase">VIP Only</span>
+                                    </label>
+                                    {ep.isVipOnly && (
+                                      <>
+                                        <input
+                                          type="text"
+                                          placeholder="VIP Only (စာသားပြောင်းရန်...)"
+                                          value={ep.vipLabel || ''}
+                                          onChange={e => {
+                                            const eps = [...newVideo.episodes!];
+                                            const val = e.target.value;
+                                            if (val) eps[idx].vipLabel = val;
+                                            else delete eps[idx].vipLabel;
+                                            setNewVideo({...newVideo, episodes: eps});
+                                          }}
+                                          className={`px-2.5 py-1.5 rounded-lg text-xs w-44 outline-none border ${
+                                            ep.vipLabel && ep.vipLabel.trim() !== '' && ep.vipLabel.trim().toLowerCase() !== 'vip only'
+                                              ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
+                                              : 'bg-white border-[#c4b5fd] text-[#132236]'
+                                          }`}
+                                        />
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          placeholder={`PTS (${newVideo.pointsPerEp ?? 20})`}
+                                          value={ep.vipPoints ?? ''}
+                                          onChange={e => {
+                                            const eps = [...newVideo.episodes!];
+                                            const val = e.target.value;
+                                            if (val === '') delete eps[idx].vipPoints;
+                                            else eps[idx].vipPoints = Math.max(0, Number(val));
+                                            setNewVideo({...newVideo, episodes: eps});
+                                          }}
+                                          className={`px-2.5 py-1.5 rounded-lg text-xs w-28 outline-none border ${
+                                            ep.vipPoints !== undefined
+                                              ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
+                                              : 'bg-white border-[#97afc8] text-[#132236]'
+                                          }`}
+                                        />
+                                      </>
+                                    )}
+                                  </div>
+
+                                  <button type="button" onClick={() => {
+                                    const eps = [...newVideo.episodes!];
+                                    if(!eps[idx].links) eps[idx].links = [];
+                                    eps[idx].links.push({platform: platforms.length > 0 ? platforms[0] : 'Other', url: ''});
+                                    setNewVideo({...newVideo, episodes: eps});
+                                  }} className="a5d-btn a5d-green text-[11px] px-3 py-1.5 uppercase"><Plus className="w-3.5 h-3.5"/> Add Link</button>
+                                </div>
+
+                                <div className="w-full flex flex-wrap items-center gap-2 bg-[#eef7ff] border border-[#bae6fd] px-3 py-2 rounded-lg">
+                                  <span className="text-[11px] text-[#334e68] font-semibold uppercase">Auto-Link Tag (Telegram တွင်ထည့်ရန်):</span>
+                                  {editingShowId ? (
+                                    <code className="text-[11.5px] text-[#0369a1] bg-white px-2.5 py-0.5 rounded font-mono select-all border border-[#7dd3fc]">
+                                      #{editingShowId}-ep{idx + 1}
+                                    </code>
+                                  ) : (
+                                    <span className="text-[11px] text-[#b45309] italic font-semibold">Save Movie First to get Tag!</span>
+                                  )}
+                                </div>
+
+                                {ep.links && ep.links.length > 0 && (
+                                  <div className="space-y-2 pl-4 border-l-2 border-[#93c5fd] mt-1">
+                                    {ep.links.map((lnk, lIdx) => (
+                                      <div key={lIdx} className="flex gap-2 items-center">
+                                         <select value={lnk.platform || ''} onChange={e => {
+                                           const eps = [...newVideo.episodes!];
+                                           eps[idx].links[lIdx].platform = e.target.value;
+                                           setNewVideo({...newVideo, episodes: eps});
+                                         }} className="admin-5d-input text-xs p-2 w-28 sm:w-32">
+                                            {platforms.map(p => <option key={p} value={p}>{p}</option>)}
+                                         </select>
+                                         <input type="text" placeholder="URL..." value={lnk.url || ''} onChange={e => {
+                                           const eps = [...newVideo.episodes!];
+                                           eps[idx].links[lIdx].url = e.target.value;
+                                           setNewVideo({...newVideo, episodes: eps});
+                                         }} className="admin-5d-input p-2 text-xs flex-1" />
+                                         <button type="button" onClick={() => {
+                                           const eps = [...newVideo.episodes!];
+                                           eps[idx].links.splice(lIdx, 1);
+                                           setNewVideo({...newVideo, episodes: eps});
+                                         }} className="a5d-btn a5d-red p-1.5"><Trash2 className="w-4 h-4"/></button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-3 pt-4 border-t border-[#dce6f0]">
+                          <button type="button" onClick={async () => {
+                            if(!newVideo.title_en && !newVideo.title_mm) {
+                              showToast(lang === 'en' ? 'Please enter a title first.' : 'ခေါင်းစဉ် အရင်ထည့်ပေးပါ။');
+                              return;
+                            }
+
+                            const generateKeywords = (str1: string, str2: string) => {
+                                const result = new Set<string>();
+                                const addSubstrings = (s: string) => {
+                                    const clean = s.toLowerCase().replace(/\s+/g, '');
+                                    if (!clean) return;
+                                    result.add(clean);
+                                    const truncated = clean.substring(0, 35);
+                                    for (let i = 0; i < truncated.length; i++) {
+                                        const maxLen = Math.min(truncated.length, i + 15);
+                                        for (let j = i + 1; j <= maxLen; j++) {
+                                            result.add(truncated.substring(i, j));
+                                        }
+                                    }
+                                };
+                                if (str1) addSubstrings(str1);
+                                if (str2) addSubstrings(str2);
+                                return Array.from(result);
+                            };
+
+                            const itemToSave = {
+                              id: editingShowId || `vid-${Date.now()}`,
+                              title_en: newVideo.title_en || '', title_mm: newVideo.title_mm || '',
+                              image: newVideo.image || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=700',
+                              category: newVideo.category || categories[0], description: newVideo.description || '',
+                              totalEpisodes: newVideo.totalEpisodes ?? 0, episodes: newVideo.episodes || [],
+                              vipTelegramLink: (newVideo.seriesType === 'mini') ? '' : (newVideo.vipTelegramLink || ''),
+                              seriesType: newVideo.seriesType || 'long', pointsPerEp: newVideo.pointsPerEp ?? 20,
+                              updatedAt: new Date().toISOString(),
+                              searchKeywords: generateKeywords(newVideo.title_en || '', newVideo.title_mm || '')
+                            };
+
+                            isSyncing.current = true;
+
+                            try {
+                              await setDoc(doc(db, "Shows", itemToSave.id), itemToSave);
+                              categoryCacheRef.current = {};
+                              showDetailCacheRef.current = {};
+                              await refreshLatestShowsDoc();
+
+                              if (editingShowId) {
+                                const updatedShows = [itemToSave, ...shows.filter(s => s.id !== editingShowId)];
+                                setShows(updatedShows);
+                                setEditingShowId(null);
+                              } else {
+                                const updatedShows = [itemToSave, ...shows];
+                                setShows(updatedShows);
+                              }
+
+                              showToast(t.msgUploaded);
+                              setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20});
+                              setUploadWizardStep(1);
+                              setUploadShowAll(false);
+                              setAdminActiveTab('uploaded_content');
+                              window.scrollTo({top:0, behavior: 'smooth'});
+
+                            } catch (error) {
+                              console.error("Error uploading content: ", error);
+                            } finally {
+                              isSyncing.current = false;
+                            }
+                          }} className="a5d-btn a5d-teal flex-1 py-3 text-sm">
+                            💾 {editingShowId ? t.updateBtn : t.saveBtn}
+                          </button>
+                          {editingShowId && (
+                            <button type="button" onClick={() => {setEditingShowId(null); setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20}); setUploadWizardStep(1); setUploadShowAll(false);}} className="a5d-btn a5d-slate px-6 py-3 text-sm">
+                              {t.cancelBtn}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Wizard Step-by-Step Navigation Footer */}
+                    {!uploadShowAll && (
+                      <div className="flex flex-wrap justify-between items-center gap-3 pt-2">
+                        <div>
+                          {uploadWizardStep > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setUploadWizardStep(prev => Math.max(1, prev - 1))}
+                              className="a5d-btn a5d-slate px-5 py-2.5 text-sm"
+                            >
+                              ← {lang === 'en' ? 'Previous' : 'နောက်ပြန်'}
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-bold text-[#334e68] bg-white border border-[#b6c8dc] px-3 py-1.5 rounded-lg">
+                            {lang === 'en' ? `Step ${uploadWizardStep} / 7` : `အဆင့် ${uploadWizardStep} / 7`}
+                          </span>
+                          {uploadWizardStep < 7 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (uploadWizardStep === 1 && !newVideo.title_en?.trim() && !newVideo.title_mm?.trim()) {
+                                  showToast(lang === 'en' ? 'Please enter English or Myanmar Title first.' : 'အင်္ဂလိပ် သို့မဟုတ် မြန်မာ ခေါင်းစဉ် အရင်ထည့်ပေးပါ။');
+                                  return;
+                                }
+                                setUploadWizardStep(prev => Math.min(7, prev + 1));
+                              }}
+                              className="a5d-btn a5d-blue px-6 py-2.5 text-sm"
+                            >
+                              {lang === 'en' ? 'Next Step →' : 'ရှေ့ဆက်မည် →'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* --- NEW SEPARATED TAB: UPLOADED CONTENT --- */}
+            {/* --- NEW SEPARATED TAB: UPLOADED CONTENT (3:4 POSTER CARDS) --- */}
             {adminActiveTab === 'uploaded_content' && (
-              <div className="animate-fade-in space-y-6 font-sans">
-                <div className="flex justify-between items-center">
-                   <h3 className="text-xl font-bold text-white border-l-4 border-[#fcd385] pl-3">{lang === 'en' ? 'Uploaded Content' : 'တင်ထားသော ဇာတ်ကားများ'}</h3>
-                   <button onClick={handleDownloadShowsBackup} className="flex items-center gap-1.5 text-xs bg-blue-900/40 border border-blue-700/50 hover:border-blue-400 text-blue-400 px-3 py-2 rounded-lg transition shadow-lg">
+              <div className="animate-fade-in space-y-5">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                   <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#0284c7] pl-3">{lang === 'en' ? 'Uploaded Content' : 'တင်ထားသော ဇာတ်ကားများ'}</h3>
+                   <button onClick={handleDownloadShowsBackup} className="a5d-btn a5d-green text-xs px-4 py-2">
                        <Download className="w-4 h-4" /> Backup Movies (Excel)
                    </button>
                 </div>
-                
-                <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 shadow-xl">
 
-		{/* NEW SUMMARY SECTION (Admin ဇာတ်ကားစာရင်းချုပ်) */}
-                <div className="bg-[#1f1f1f] p-5 rounded-2xl border border-zinc-800 shadow-xl mb-6">
+                {/* Database Content Summary Card */}
+                <div className="admin-5d-card p-5">
                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                       <div>
-                         <h4 className="text-lg font-bold text-[#fcd385]">Database Content Summary (ဇာတ်ကားစာရင်းချုပ်)</h4>
-                         <p className="text-xs text-zinc-400 mt-1">Category အလိုက် တင်ထားသော ဇာတ်ကားအရေအတွက်နှင့် ခေါင်းစဉ်များကို ကြည့်ရန် အောက်ပါခလုတ်ကို နှိပ်ပါ။</p>
+                         <h4 className="text-base font-bold text-[#0f3d56]">📊 Database Content Summary (ဇာတ်ကားစာရင်းချုပ်)</h4>
+                         <p className="text-xs text-[#5d738a] mt-1">Category အလိုက် တင်ထားသော ဇာတ်ကားအရေအတွက်နှင့် ခေါင်းစဉ်များကို ကြည့်ရန် အောက်ပါခလုတ်ကို နှိပ်ပါ။</p>
                       </div>
-                      <div className="flex flex-col gap-2 w-full sm:w-auto">
-                        <button onClick={handleGenerateSummary} disabled={isLoadingSummary} className="w-full bg-gradient-to-r from-blue-900 to-indigo-900 text-blue-200 px-4 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition border border-blue-700/50 flex items-center justify-center gap-2 whitespace-nowrap shadow-lg">
-                           {isLoadingSummary ? <RefreshCw className="w-4 h-4 animate-spin"/> : <ListVideo className="w-4 h-4"/>} 
+                      <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <button onClick={handleGenerateSummary} disabled={isLoadingSummary} className="a5d-btn a5d-blue px-4 py-2 text-xs flex-1 sm:flex-none">
+                           {isLoadingSummary ? <RefreshCw className="w-4 h-4 animate-spin"/> : <ListVideo className="w-4 h-4"/>}
                            {isLoadingSummary ? 'Loading Report...' : 'Generate Full Report'}
                         </button>
-                        
-                        {/* 🌟 NEW: One-Click Optimize Button */}
-                        <button onClick={handleOptimizeKeywords} disabled={isOptimizing} className="w-full bg-gradient-to-r from-emerald-900 to-teal-900 text-emerald-200 px-4 py-2 rounded-lg font-bold text-sm hover:brightness-110 transition border border-emerald-700/50 flex items-center justify-center gap-2 whitespace-nowrap shadow-lg">
-                           {isOptimizing ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Sparkles className="w-4 h-4"/>} 
+                        <button onClick={handleOptimizeKeywords} disabled={isOptimizing} className="a5d-btn a5d-teal px-4 py-2 text-xs flex-1 sm:flex-none">
+                           {isOptimizing ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Sparkles className="w-4 h-4"/>}
                            {isOptimizing ? 'Optimizing...' : 'Optimize Keywords'}
                         </button>
                       </div>
                    </div>
-                   
+
                    {Object.keys(adminSummary).length > 0 && (
-                      <div className="space-y-3 mt-5">
+                      <div className="space-y-2.5 mt-5">
                          {Object.entries(adminSummary)
                             .sort((a, b) => b[1].count - a[1].count)
                             .map(([cat, data]) => (
-                            <details key={cat} className="bg-black/40 border border-zinc-700 rounded-lg p-1 group">
-                               <summary className="font-bold text-white cursor-pointer flex justify-between items-center p-3 outline-none hover:bg-white/5 transition rounded-lg">
+                            <details key={cat} className="bg-[#f4f8fc] border border-[#c5d6e8] rounded-xl p-1 group">
+                               <summary className="font-bold text-[#0f2942] cursor-pointer flex justify-between items-center p-2.5 outline-none hover:bg-[#eaf3fc] transition rounded-lg text-sm">
                                   <span className="flex items-center gap-2">
-                                     <span className="text-zinc-500 text-[10px] group-open:rotate-90 transition-transform">▶</span> 
+                                     <span className="text-[#0284c7] text-[10px] group-open:rotate-90 transition-transform">▶</span>
                                      {cat}
                                   </span>
-                                  <span className="bg-[#3e1717] text-[#fcd385] px-3 py-1 rounded-full text-xs border border-[#fcd385]/30 shadow-inner">
+                                  <span className="bg-[#e0f2fe] text-[#0369a1] px-3 py-0.5 rounded-full text-xs border border-[#7dd3fc] font-semibold">
                                      Total: {data.count}
                                   </span>
                                </summary>
-                               <div className="p-3 border-t border-zinc-800 flex flex-col gap-2 mt-1">
+                               <div className="p-3 border-t border-[#d5e1ee] flex flex-col gap-2 mt-1">
                                   {data.shows.map((s, i) => (
-                                     <div key={i} className="bg-zinc-900 px-4 py-3 rounded-lg border border-zinc-800 flex justify-between items-center shadow hover:border-zinc-600 transition">
-                                        <span className="text-sm font-bold text-zinc-300">{s.title_mm || s.title_en || s.id}</span>
+                                     <div key={i} className="bg-white px-4 py-2.5 rounded-lg border border-[#d5e1ee] flex justify-between items-center gap-3 hover:border-[#7dd3fc] transition">
+                                        <span className="text-sm font-medium text-[#1e293b]">{s.title_mm || s.title_en || s.id}</span>
                                         <button onClick={() => {
                                            setAdminActiveTab('upload');
-                                           setEditingShowId(s.id); 
-                                           setNewVideo(s); 
-                                           setEpCount(s.totalEpisodes || 0); 
+                                           setUploadWizardStep(1);
+                                           setUploadShowAll(true);
+                                           setEditingShowId(s.id);
+                                           setNewVideo(s);
+                                           setEpCount(s.totalEpisodes || 0);
                                            window.scrollTo({top:0, behavior: 'smooth'});
-                                        }} className="bg-blue-900/40 text-blue-300 border border-blue-700/50 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-900 transition flex items-center gap-1.5 shrink-0 shadow">
-                                           <Edit className="w-3 h-3"/> Edit
+                                        }} className="a5d-btn a5d-blue px-3 py-1.5 text-xs shrink-0">
+                                           <Edit className="w-3.5 h-3.5"/> Edit
                                         </button>
                                      </div>
                                   ))}
@@ -4314,53 +5293,84 @@ export default function SweetieWorldApp() {
                    )}
                 </div>
 
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-3">
-                    <div className="relative w-full sm:w-64">
-                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                      <input 
+                {/* Uploaded Movies / Series 3:4 Poster Cards Panel */}
+                <div className="admin-5d-panel p-5">
+                  <div className="admin-5d-basin p-3 flex flex-wrap justify-between items-center mb-5 gap-3">
+                    <div className="relative flex-1 min-w-[220px] max-w-md">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                      <input
                         type="text" placeholder="Search by Title..." value={adminUploadedSearch || ''}
                         onChange={e => {setAdminUploadedSearch(e.target.value); setShowsPage(1);}}
-                        className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2.5 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" 
+                        className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs"
                       />
                     </div>
+                    <span className="text-xs font-semibold text-[#334e68] bg-white border border-[#b8cae0] px-3 py-1.5 rounded-lg">
+                      {lang === 'en' ? 'Showing:' : 'ပြသနေသည်:'} <strong className="text-[#0369a1]">{adminUploadedShowsFiltered.length}</strong>
+                    </span>
                   </div>
-                  
-                  {/* Changed grid layout for 12 items (4 items per row on Desktop) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+
+                  {/* Large Crisp 3:4 Poster Cards Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                     {paginatedShows.length > 0 ? paginatedShows.map(s => (
-                      <div key={s.id} className="bg-black/50 border border-zinc-800 rounded-xl p-4 flex flex-col justify-between shadow-lg">
+                      <div key={s.id} className="bg-white border border-[#b7c9dc] rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
                          <div>
-                            <div className="flex gap-3 items-start mb-2">
-                              <img src={s.image} alt="Thumb" className="w-16 h-9 object-cover rounded shadow" />
-                              <div>
-                                <p className="font-bold text-white text-sm line-clamp-1">{s.title_en || s.title_mm}</p>
-                                <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400 mt-1 inline-block">{s.category}</span>
+                            <div className="relative w-full aspect-[3/4] bg-[#dce7f3] overflow-hidden border-b border-[#dce6f0]">
+                              <img src={s.image} alt={s.title_en || s.title_mm || 'Poster'} className="w-full h-full object-cover object-top" />
+                              <span className="absolute top-2.5 left-2.5 bg-[#0f2942]/90 text-white text-xs font-semibold px-2.5 py-1 rounded-lg border border-white/25 shadow">
+                                {s.totalEpisodes} EP
+                              </span>
+                              <span className={`absolute top-2.5 right-2.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg shadow border ${
+                                s.seriesType === 'mini'
+                                  ? 'bg-[#7c3aed]/90 text-white border-[#d8b4fe]/60'
+                                  : 'bg-[#0284c7]/90 text-white border-[#bae6fd]/60'
+                              }`}>
+                                {s.seriesType === 'mini' ? 'Mini' : 'Long'}
+                              </span>
+                            </div>
+
+                            <div className="p-4 space-y-2">
+                              <h4 className="font-bold text-[#0f2942] text-[15px] leading-snug line-clamp-2 min-h-[42px]" title={s.title_mm || s.title_en}>
+                                {s.title_mm || s.title_en}
+                              </h4>
+                              {s.title_en && s.title_mm && s.title_en !== s.title_mm && (
+                                <p className="text-xs text-[#5d738a] line-clamp-1">{s.title_en}</p>
+                              )}
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                <span className="text-[11px] bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] px-2.5 py-0.5 rounded-full font-semibold">
+                                  {s.category}
+                                </span>
+                                <span className="text-[11px] bg-[#fef3c7] text-[#92400e] border border-[#fcd34d] px-2.5 py-0.5 rounded-full font-semibold">
+                                  {s.pointsPerEp ?? 20} PTS/Ep
+                                </span>
                               </div>
                             </div>
-                            <p className="text-xs text-zinc-500">{s.totalEpisodes} Episodes</p>
                          </div>
-                         <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-zinc-800">
-                           <button onClick={() => handleEditShow(s)} className="bg-blue-900/50 text-blue-300 px-3 py-1.5 rounded text-xs font-bold hover:bg-blue-900 transition-all flex items-center gap-1 shadow-[0_4px_0_#1e3a8a] active:shadow-none active:translate-y-1"><Edit className="w-3 h-3"/> Edit</button>
+
+                         <div className="px-4 pb-4 pt-2.5 border-t border-[#e5edf5] bg-[#f8fbfe] flex gap-2">
+                           <button onClick={() => handleEditShow(s)} className="a5d-btn a5d-blue flex-1 py-2 text-xs">
+                             <Edit className="w-3.5 h-3.5"/> Edit
+                           </button>
                            <button onClick={() => setConfirmModal({
-    message: t.confirmDelDesc,
-    onConfirm: () => { 
-        // 🌟 Firebase Database အစစ်ပေါ်မှ အပြီးတိုင်ဖျက်ပစ်မည်
-        deleteDoc(doc(db, "Shows", s.id)).then(async () => {
-            setShows(shows.filter(x => x.id !== s.id)); 
-            categoryCacheRef.current = {};
-            showDetailCacheRef.current = {};
-            await refreshLatestShowsDoc();
-        });
-        showToast(t.msgDeleted); 
-    }
-})} className="bg-red-900/50 text-red-300 px-3 py-1.5 rounded text-xs font-bold hover:bg-red-900 transition-all flex items-center gap-1 shadow-[0_4px_0_#7f1d1d] active:shadow-none active:translate-y-1"><Trash2 className="w-3 h-3"/> Delete</button>
+                             message: t.confirmDelDesc,
+                             onConfirm: () => {
+                               deleteDoc(doc(db, "Shows", s.id)).then(async () => {
+                                 setShows(shows.filter(x => x.id !== s.id));
+                                 categoryCacheRef.current = {};
+                                 showDetailCacheRef.current = {};
+                                 await refreshLatestShowsDoc();
+                               });
+                               showToast(t.msgDeleted);
+                             }
+                           })} className="a5d-btn a5d-red flex-1 py-2 text-xs">
+                             <Trash2 className="w-3.5 h-3.5"/> Delete
+                           </button>
                          </div>
                       </div>
                     )) : (
-                      <p className="text-zinc-500 text-xs py-2 col-span-full text-center">No uploaded shows found.</p>
+                      <p className="text-[#64748b] text-sm py-10 col-span-full text-center bg-white rounded-xl border border-[#d5e1ee]">No uploaded shows found.</p>
                     )}
                   </div>
-                  {/* Pagination UI */}
+
                   {adminUploadedShowsFiltered.length > 0 && renderPagination(showsPage, setShowsPage, showsPerPage, setShowsPerPage, adminUploadedShowsFiltered.length)}
                 </div>
               </div>
@@ -4901,12 +5911,12 @@ export default function SweetieWorldApp() {
 
       {/* 3D User Detail Info Modal (Combined Table with Enhanced Filters) */}
       {userDetailModal && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
+        <div className="admin-modal-5d fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-5xl max-h-[90vh] flex flex-col relative">
              
              {/* Header */}
-             <div className="p-5 border-b border-[#fcd385]/20 flex justify-between items-center bg-black/40">
-               <h2 className="text-xl font-black text-[#fcd385] flex items-center gap-2"><User className="w-5 h-5"/> User Detail: {userDetailModal.username}</h2>
+             <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center">
+               <h2 className="text-lg font-bold text-white flex items-center gap-2"><User className="w-5 h-5 text-[#38bdf8]"/> User Detail: {userDetailModal.username}</h2>
                <div className="flex items-center gap-4">
                  {/* NEW: Edit User Button */}
                  <button onClick={() => {
@@ -4914,11 +5924,11 @@ export default function SweetieWorldApp() {
                     setEditUserRemark('');
                     setEditUserModal({isOpen: true, mode: 'edit', oldUsername: userDetailModal.username});
                     setUserDetailModal(null); // Detail Box ကို ခဏပိတ်ပြီး Edit Box ကို ဖွင့်ပေးမည်
-                 }} className="flex items-center gap-1.5 bg-blue-900/40 border border-blue-700/50 hover:border-blue-400 text-blue-400 px-3 py-1.5 rounded-lg transition shadow-lg text-sm font-bold">
+                 }} className="a5d-btn a5d-blue px-3.5 py-1.5 text-xs">
                     <Edit className="w-4 h-4"/> Edit User
                  </button>
                  
-                 <button onClick={() => setUserDetailModal(null)} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+                 <button onClick={() => setUserDetailModal(null)} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
                </div>
              </div>
 
@@ -4927,39 +5937,39 @@ export default function SweetieWorldApp() {
                
                {/* Basic Info Grid (Updated with Last Login) */}
                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-                  <div className="bg-black/40 p-4 rounded-xl border border-zinc-800">
-                    <p className="text-xs text-zinc-500 mb-1">Email</p>
-                    <p className="text-sm font-bold text-white truncate">{userDetailModal.email}</p>
+                  <div className="bg-white p-3.5 rounded-xl border border-[#b7c9dc] shadow-sm">
+                    <p className="text-xs text-[#64748b] font-semibold mb-1">Email</p>
+                    <p className="text-sm font-semibold text-[#0f2942] truncate">{userDetailModal.email}</p>
                   </div>
-                  <div className="bg-black/40 p-4 rounded-xl border border-zinc-800">
-                    <p className="text-xs text-zinc-500 mb-1">Password</p>
-                    <p className="text-sm font-bold text-red-400 font-mono">{userDetailModal.password}</p>
+                  <div className="bg-white p-3.5 rounded-xl border border-[#b7c9dc] shadow-sm">
+                    <p className="text-xs text-[#64748b] font-semibold mb-1">Password</p>
+                    <p className="text-sm font-semibold text-[#b91c1c] font-mono">{userDetailModal.password}</p>
                   </div>
-                  <div className="bg-black/40 p-4 rounded-xl border border-zinc-800">
-                    <p className="text-xs text-zinc-500 mb-1">Registration Date</p>
-                    <p className="text-xs font-bold text-white">{formatDateTime(userDetailModal.createdAt || '') || 'N/A'}</p>
+                  <div className="bg-white p-3.5 rounded-xl border border-[#b7c9dc] shadow-sm">
+                    <p className="text-xs text-[#64748b] font-semibold mb-1">Registration Date</p>
+                    <p className="text-xs font-semibold text-[#1e293b]">{formatDateTime(userDetailModal.createdAt || '') || 'N/A'}</p>
                   </div>
-                  <div className="bg-black/40 p-4 rounded-xl border border-zinc-800">
-                    <p className="text-xs text-zinc-500 mb-1">Last Login Date/Time</p>
-                    <p className="text-xs font-bold text-emerald-400">{formatDateTime(userDetailModal.lastLoginAt || '') || 'N/A'}</p>
+                  <div className="bg-white p-3.5 rounded-xl border border-[#b7c9dc] shadow-sm">
+                    <p className="text-xs text-[#64748b] font-semibold mb-1">Last Login Date/Time</p>
+                    <p className="text-xs font-semibold text-[#047857]">{formatDateTime(userDetailModal.lastLoginAt || '') || 'N/A'}</p>
                   </div>
-                  <div className="bg-black/40 p-4 rounded-xl border border-[#fcd385]/30">
-                    <p className="text-xs text-[#fcd385] mb-1">Total Balance</p>
-                    <p className="text-lg font-black text-[#fcd385]">{userDetailModal.points} PTS</p>
+                  <div className="bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] p-3.5 rounded-xl border border-[#f59e0b] shadow-sm">
+                    <p className="text-xs text-[#92400e] font-semibold mb-1">Total Balance</p>
+                    <p className="text-lg font-bold text-[#b45309]">{userDetailModal.points} PTS</p>
                   </div>
                </div>
 
                {/* Combined Table Section */}
-               <div className="bg-[#1f1f1f] border border-[#fcd385]/20 rounded-xl flex flex-col flex-1 shadow-inner">
+               <div className="admin-5d-card flex flex-col flex-1">
                   {/* Table Filters */}
-                  <div className="p-4 border-b border-zinc-800 flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-black/40 rounded-t-xl">
-                     <h3 className="text-sm font-bold text-[#fcd385] flex items-center gap-2 w-full sm:w-auto"><ListVideo className="w-4 h-4"/> Transactions History</h3>
+                  <div className="p-4 border-b border-[#d5e1ee] flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-[#edf4fb] rounded-t-xl">
+                     <h3 className="text-sm font-bold text-[#0f3d56] flex items-center gap-2 w-full sm:w-auto"><ListVideo className="w-4 h-4 text-[#0284c7]"/> Transactions History</h3>
                      <div className="flex-1 w-full flex flex-wrap gap-2 justify-end items-center">
                        
                        {/* TYPE DROPDOWN FILTER */}
-                       <div className="relative flex items-center bg-black border border-zinc-700 rounded-lg px-2">
-                         <Filter className="w-4 h-4 text-zinc-400" />
-                         <select value={userDetailTypeFilter} onChange={e => {setUserDetailTypeFilter(e.target.value); setUserDetailHistoryPage(1);}} className="bg-transparent pl-2 pr-4 py-2 text-xs text-white focus:outline-none cursor-pointer">
+                       <div className="relative flex items-center bg-white border border-[#97afc8] rounded-lg px-2">
+                         <Filter className="w-4 h-4 text-[#64748b]" />
+                         <select value={userDetailTypeFilter} onChange={e => {setUserDetailTypeFilter(e.target.value); setUserDetailHistoryPage(1);}} className="bg-transparent pl-2 pr-4 py-2 text-xs text-[#132236] focus:outline-none cursor-pointer">
                             <option value="All">All Types</option>
                             <option value="Deposit">Deposit (Cash In)</option>
                             <option value="Buy VIP">Buy VIP</option>
@@ -4968,13 +5978,13 @@ export default function SweetieWorldApp() {
                        </div>
 
                        <div className="relative flex-1 min-w-[200px]">
-                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                         <input type="text" placeholder="Search by Method, Txn ID, Remark..." value={userDetailSearch} onChange={e => {setUserDetailSearch(e.target.value); setUserDetailHistoryPage(1);}} className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
+                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                         <input type="text" placeholder="Search by Method, Txn ID, Remark..." value={userDetailSearch} onChange={e => {setUserDetailSearch(e.target.value); setUserDetailHistoryPage(1);}} className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" />
                        </div>
                        <div className="flex flex-wrap items-center gap-2">
-                         <input type="date" value={userDetailDateFrom} onChange={e => {setUserDetailDateFrom(e.target.value); setUserDetailHistoryPage(1);}} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
-                         <span className="text-zinc-500 text-xs">To</span>
-                         <input type="date" value={userDetailDateTo} onChange={e => {setUserDetailDateTo(e.target.value); setUserDetailHistoryPage(1);}} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
+                         <input type="date" value={userDetailDateFrom} onChange={e => {setUserDetailDateFrom(e.target.value); setUserDetailHistoryPage(1);}} className="admin-5d-input px-3 py-2 text-xs" />
+                         <span className="text-[#486581] text-xs font-semibold">To</span>
+                         <input type="date" value={userDetailDateTo} onChange={e => {setUserDetailDateTo(e.target.value); setUserDetailHistoryPage(1);}} className="admin-5d-input px-3 py-2 text-xs" />
                          
                          {/* Bulk Delete Button for User History */}
                          {(userDetailDateFrom && userDetailDateTo && combinedHistory.length > 0) && (
@@ -5014,7 +6024,7 @@ export default function SweetieWorldApp() {
                                     }
                                  }
                                });
-                            }} className="bg-red-900/50 hover:bg-red-800 text-red-400 hover:text-white px-3 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1 border border-red-900/50 sm:ml-2 shadow-inner">
+                            }} className="a5d-btn a5d-red px-3 py-2 text-xs sm:ml-2">
                                <Trash2 className="w-3 h-3"/> Delete {combinedHistory.length}
                             </button>
                          )}
@@ -5023,38 +6033,36 @@ export default function SweetieWorldApp() {
                   </div>
                   {/* Table */}
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-zinc-300">
-                       <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                    <table className="a5d-table text-left text-xs">
+                       <thead>
                           <tr>
                              <th className="px-4 py-3">Date/Time</th>
                              <th className="px-4 py-3">Type</th>
                              <th className="px-4 py-3">Method</th>
                              <th className="px-4 py-3">Txn ID</th>
                              <th className="px-4 py-3 text-right">Amount</th>
-                             <th className="px-4 py-3 text-right text-[#fcd385]">Balance</th>
+                             <th className="px-4 py-3 text-right">Balance</th>
                              <th className="px-4 py-3 text-center">Status</th>
                              <th className="px-4 py-3">Remark</th>
                           </tr>
                        </thead>
                        <tbody>
                          {paginatedUserHistory.length === 0 ? (
-                           <tr><td colSpan={8} className="text-center py-8 text-zinc-500">No records found.</td></tr>
+                           <tr><td colSpan={8} className="text-center py-8 text-[#64748b]">No records found.</td></tr>
                          ) : paginatedUserHistory.map((h, i) => (
-                           <tr key={i} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                             <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(h.date)}</td>
-                             
-                             <td className="px-4 py-3 font-bold">
-                               <span className={`px-2 py-0.5 rounded ${h.type === 'Deposit' ? 'bg-emerald-900/30 text-emerald-400' : h.type === 'Buy VIP' ? 'bg-[#3e1717] text-[#fcd385]' : 'bg-purple-900/30 text-purple-400'}`}>
+                           <tr key={i}>
+                             <td className="px-4 py-3 whitespace-nowrap text-[#334155]">{formatDateTime(h.date)}</td>
+                             <td className="px-4 py-3 font-semibold">
+                               <span className={`px-2.5 py-0.5 rounded-full text-[11px] border ${h.type === 'Deposit' ? 'bg-[#dcfce7] text-[#15803d] border-[#86efac]' : h.type === 'Buy VIP' ? 'bg-[#fef3c7] text-[#92400e] border-[#fcd34d]' : 'bg-[#f3e8ff] text-[#6d28d9] border-[#d8b4fe]'}`}>
                                   {h.type}
                                </span>
                              </td>
-                             <td className="px-4 py-3 text-blue-400 font-bold">{h.paymentType}</td>
-
-                             <td className="px-4 py-3 font-mono text-zinc-400">{h.txnId}</td>
-                             <td className={`px-4 py-3 text-right font-bold ${h.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>{h.amount > 0 ? '+' : ''}{h.amount}</td>
-                             <td className="px-4 py-3 text-right font-black text-[#fcd385] tracking-wide">{h.remainingBalance !== undefined ? h.remainingBalance : '-'}</td>
+                             <td className="px-4 py-3 text-[#0284c7] font-semibold">{h.paymentType}</td>
+                             <td className="px-4 py-3 font-mono text-[#475569]">{h.txnId}</td>
+                             <td className={`px-4 py-3 text-right font-semibold ${h.amount > 0 ? 'text-[#047857]' : 'text-[#b91c1c]'}`}>{h.amount > 0 ? '+' : ''}{h.amount}</td>
+                             <td className="px-4 py-3 text-right font-bold text-[#92400e]">{h.remainingBalance !== undefined ? h.remainingBalance : '-'}</td>
                              <td className="px-4 py-3 text-center">
-                               <span className={`px-2 py-1 rounded text-[9px] font-bold uppercase ${h.status === 'approved' ? 'bg-emerald-900/50 text-emerald-400' : h.status === 'rejected' ? 'bg-red-900/50 text-red-400' : 'bg-yellow-900/50 text-yellow-400'}`}>{h.status}</span>
+                               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase border ${h.status === 'approved' ? 'bg-[#dcfce7] text-[#15803d] border-[#86efac]' : h.status === 'rejected' ? 'bg-[#fee2e2] text-[#b91c1c] border-[#fca5a5]' : 'bg-[#fef3c7] text-[#b45309] border-[#fde68a]'}`}>{h.status}</span>
                              </td>
                              <td className="px-4 py-3 min-w-[250px] whitespace-pre-wrap break-words leading-relaxed" title={h.remark || '-'}>{h.remark || '-'}</td>
                            </tr>
@@ -5063,7 +6071,7 @@ export default function SweetieWorldApp() {
                     </table>
                   </div>
                   {/* Pagination */}
-                  <div className="p-4 border-t border-zinc-800">
+                  <div className="p-4 border-t border-[#d5e1ee]">
                      {combinedHistory.length > 0 && renderPagination(userDetailHistoryPage, setUserDetailHistoryPage, userDetailHistoryPerPage, setUserDetailHistoryPerPage, combinedHistory.length)}
                   </div>
                </div>
@@ -5228,54 +6236,57 @@ export default function SweetieWorldApp() {
 
       {/* 3D Edit/Create User Modal (Admin Panel) */}
       {editUserModal.isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-             <h3 className="text-xl font-black text-white mb-6 text-center">{editUserModal.mode === 'create' ? t.createUserTitle : t.editUserTitle}</h3>
-             <div className="space-y-4">
+        <div className="admin-modal-5d fixed inset-0 z-[310] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-md relative">
+             <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+               <h3 className="text-base font-bold text-white flex items-center gap-2"><UserPlus className="w-5 h-5 text-[#38bdf8]"/> {editUserModal.mode === 'create' ? t.createUserTitle : t.editUserTitle}</h3>
+               <button onClick={() => {setEditUserModal({isOpen: false, mode: 'create'}); setShowAuthPassword(false); setEditUserRemark('');}} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+             </div>
+             <div className="p-5 space-y-4 bg-white">
                 {editUserModal.mode === 'edit' && (
                   <div>
-                    <label className="block text-xs font-bold text-yellow-500 mb-1">{lang === 'en' ? 'Remark / Action Detail (Required)' : 'အက်ဒမင် မှတ်ချက် (User သို့ အသိပေးမည်) *မဖြစ်မနေထည့်ပါ'}</label>
-                    <input type="text" placeholder="..." required value={editUserRemark} onChange={e => setEditUserRemark(e.target.value)} className="w-full bg-red-900/30 border border-yellow-500/50 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
+                    <label className="block text-xs font-bold text-[#92400e] mb-1">{lang === 'en' ? 'Remark / Action Detail (Required)' : 'အက်ဒမင် မှတ်ချက် (User သို့ အသိပေးမည်) *မဖြစ်မနေထည့်ပါ'}</label>
+                    <input type="text" placeholder="..." required value={editUserRemark} onChange={e => setEditUserRemark(e.target.value)} className="admin-5d-input w-full p-2.5 text-sm bg-[#fffbeb] border-[#f59e0b]" />
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">Username</label>
-                  <input type="text" value={editUserForm.username} onChange={e => setEditUserForm({...editUserForm, username: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">Username</label>
+                  <input type="text" value={editUserForm.username} onChange={e => setEditUserForm({...editUserForm, username: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">Email</label>
-                  <input type="email" value={editUserForm.email} onChange={e => setEditUserForm({...editUserForm, email: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">Email</label>
+                  <input type="email" value={editUserForm.email} onChange={e => setEditUserForm({...editUserForm, email: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">{t.password}</label>
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">{t.password}</label>
                   <div className="relative w-full">
-                     <input type={showAuthPassword ? "text" : "password"} value={editUserForm.password || ''} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 pr-10 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
-                     <button type="button" onClick={() => setShowAuthPassword(!showAuthPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">
+                     <input type={showAuthPassword ? "text" : "password"} value={editUserForm.password || ''} onChange={e => setEditUserForm({...editUserForm, password: e.target.value})} className="admin-5d-input w-full p-2.5 pr-10 text-sm" />
+                     <button type="button" onClick={() => setShowAuthPassword(!showAuthPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f2942]">
                         {showAuthPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
                      </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-zinc-500 mb-1">Current Points</label>
-                    <input type="number" disabled value={editUserForm.points} className="w-full bg-black/30 border border-zinc-800 p-3 rounded-lg text-zinc-500 text-sm cursor-not-allowed" />
+                    <label className="block text-xs font-semibold text-[#64748b] mb-1">Current Points</label>
+                    <input type="number" disabled value={editUserForm.points} className="admin-5d-input w-full p-2.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#fcd385] mb-1">Edit Points (+ / -)</label>
-                    <input type="number" placeholder="e.g. 200 or -50" value={editUserForm.pointAdjustment ?? ''} onChange={e => setEditUserForm({...editUserForm, pointAdjustment: e.target.value})} className="w-full bg-black/50 border border-[#fcd385]/50 p-3 rounded-lg text-[#fcd385] font-bold text-sm focus:outline-none focus:border-[#fcd385] placeholder-[#fcd385]/30" />
+                    <label className="block text-xs font-bold text-[#b45309] mb-1">Edit Points (+ / -)</label>
+                    <input type="number" placeholder="e.g. 200 or -50" value={editUserForm.pointAdjustment ?? ''} onChange={e => setEditUserForm({...editUserForm, pointAdjustment: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm font-semibold border-[#f59e0b] bg-[#fffbeb]" />
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold text-zinc-400 mb-1">{t.role}</label>
-                    <select value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value as 'admin'|'user'})} className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]">
+                    <label className="block text-xs font-semibold text-[#334e68] mb-1">{t.role}</label>
+                    <select value={editUserForm.role} onChange={e => setEditUserForm({...editUserForm, role: e.target.value as 'admin'|'user'})} className="admin-5d-input w-full p-2.5 text-sm">
                       <option value="user">User</option>
                       <option value="admin">Admin</option>
                     </select>
                   </div>
                 </div>
              </div>
-             <div className="flex gap-3 mt-6">
-               <button onClick={() => {setEditUserModal({isOpen: false, mode: 'create'}); setShowAuthPassword(false); setEditUserRemark('');}} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
-               <button onClick={handleAdminSaveUser} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">Save</button>
+             <div className="flex gap-3 px-5 py-3.5 bg-[#eef4fa] border-t border-[#cddbe8]">
+               <button onClick={() => {setEditUserModal({isOpen: false, mode: 'create'}); setShowAuthPassword(false); setEditUserRemark('');}} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
+               <button onClick={handleAdminSaveUser} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">💾 Save</button>
              </div>
           </div>
         </div>
@@ -5348,62 +6359,119 @@ export default function SweetieWorldApp() {
         </div>
       )}
 
-      {/* Reusable 3D Alert Modal */}
+      {/* Reusable 3D Alert Modal (Eye-Care 5D in Admin, Original in User View) */}
       {alertModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] transform transition-all scale-100">
-             <div className="w-12 h-12 rounded-full bg-red-900/50 flex items-center justify-center mx-auto mb-4 border border-red-500/30 shadow-inner">
-               <Info className="w-6 h-6 text-[#fcd385]" />
-             </div>
-             <p className="text-center text-white font-bold mb-6 leading-relaxed">{alertModal.message}</p>
-             <button onClick={() => {
-                 if (alertModal.onAction) {
-                     alertModal.onAction();
-                 } else {
-                     setAlertModal(null);
-                 }
-             }} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-[0_0px_0_#a88621] active:translate-y-1 transition-all">
-                {alertModal.actionText || 'OK'}
-             </button>
-          </div>
+        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
+          {adminDashboardOpen ? (
+            <div className="admin-modal-shell w-full max-w-sm">
+              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
+                <h3 className="text-base font-bold text-white flex items-center gap-2"><Info className="w-5 h-5 text-[#38bdf8]"/> Notice</h3>
+                <button onClick={() => setAlertModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+              </div>
+              <div className="p-5 bg-white">
+                <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{alertModal.message}</p>
+              </div>
+              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex justify-end">
+                <button onClick={() => { if (alertModal.onAction) { alertModal.onAction(); } else { setAlertModal(null); } }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
+                  {alertModal.actionText || 'OK'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] transform transition-all scale-100">
+               <div className="w-12 h-12 rounded-full bg-red-900/50 flex items-center justify-center mx-auto mb-4 border border-red-500/30 shadow-inner">
+                 <Info className="w-6 h-6 text-[#fcd385]" />
+               </div>
+               <p className="text-center text-white font-bold mb-6 leading-relaxed">{alertModal.message}</p>
+               <button onClick={() => {
+                   if (alertModal.onAction) {
+                       alertModal.onAction();
+                   } else {
+                       setAlertModal(null);
+                   }
+               }} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-[0_0px_0_#a88621] active:translate-y-1 transition-all">
+                  {alertModal.actionText || 'OK'}
+               </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Reusable 3D Confirm Modal */}
+      {/* Reusable 3D Confirm Modal (Eye-Care 5D in Admin, Original in User View) */}
       {confirmModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-             <div className="w-12 h-12 rounded-full bg-yellow-900/50 flex items-center justify-center mx-auto mb-4 border border-yellow-500/30 shadow-inner">
-                <HelpCircle className="w-6 h-6 text-[#fcd385]" />
-             </div>
-             <p className="text-center text-white font-bold mb-6">{confirmModal.message || t.confirmDelTitle}</p>
-             <div className="flex gap-3">
-               <button onClick={() => setConfirmModal(null)} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
-               <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="flex-1 bg-red-700 text-white font-black py-2.5 rounded-xl shadow-[0_4px_0_#7f1d1d] active:shadow-none active:translate-y-1 transition-all">Confirm</button>
-             </div>
-          </div>
+        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
+          {adminDashboardOpen ? (
+            <div className="admin-modal-shell w-full max-w-sm">
+              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between" style={{ borderBottomColor: '#dc2626' }}>
+                <h3 className="text-base font-bold text-white flex items-center gap-2"><HelpCircle className="w-5 h-5 text-[#fca5a5]"/> {t.confirmDelTitle}</h3>
+                <button onClick={() => setConfirmModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+              </div>
+              <div className="p-5 bg-white">
+                <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{confirmModal.message || t.confirmDelTitle}</p>
+              </div>
+              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
+                <button onClick={() => setConfirmModal(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
+                <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="a5d-btn a5d-red flex-1 py-2.5 text-sm">Confirm</button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
+               <div className="w-12 h-12 rounded-full bg-yellow-900/50 flex items-center justify-center mx-auto mb-4 border border-yellow-500/30 shadow-inner">
+                  <HelpCircle className="w-6 h-6 text-[#fcd385]" />
+               </div>
+               <p className="text-center text-white font-bold mb-6">{confirmModal.message || t.confirmDelTitle}</p>
+               <div className="flex gap-3">
+                 <button onClick={() => setConfirmModal(null)} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
+                 <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="flex-1 bg-red-700 text-white font-black py-2.5 rounded-xl shadow-[0_4px_0_#7f1d1d] active:shadow-none active:translate-y-1 transition-all">Confirm</button>
+               </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Reusable 3D Prompt Modal */}
+      {/* Reusable 3D Prompt Modal (Eye-Care 5D in Admin, Original in User View) */}
       {promptModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-             <h3 className="text-lg font-bold text-white mb-4 text-center">{promptModal.title}</h3>
-             <input 
-               type="text" autoFocus placeholder={promptModal.placeholder} 
-               value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)} 
-               className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white mb-6 focus:outline-none focus:border-[#fcd385] shadow-inner"
-             />
-             <div className="flex gap-3">
-               <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
-               <button onClick={() => { 
-                 if(promptInputValue.trim() !== '') {
-                   promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
-                 } else { setAlertModal({ message: "Input cannot be empty!" }); }
-               }} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">Submit</button>
-             </div>
-          </div>
+        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
+          {adminDashboardOpen ? (
+            <div className="admin-modal-shell w-full max-w-sm">
+              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
+                <h3 className="text-base font-bold text-white">{promptModal.title}</h3>
+                <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+              </div>
+              <div className="p-5 bg-white">
+                <input
+                  type="text" autoFocus placeholder={promptModal.placeholder}
+                  value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)}
+                  className="admin-5d-input w-full p-3 text-sm"
+                />
+              </div>
+              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
+                <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
+                <button onClick={() => {
+                  if(promptInputValue.trim() !== '') {
+                    promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
+                  } else { setAlertModal({ message: "Input cannot be empty!" }); }
+                }} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">Submit</button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
+               <h3 className="text-lg font-bold text-white mb-4 text-center">{promptModal.title}</h3>
+               <input 
+                 type="text" autoFocus placeholder={promptModal.placeholder} 
+                 value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)} 
+                 className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white mb-6 focus:outline-none focus:border-[#fcd385] shadow-inner"
+               />
+               <div className="flex gap-3">
+                 <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
+                 <button onClick={() => { 
+                   if(promptInputValue.trim() !== '') {
+                     promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
+                   } else { setAlertModal({ message: "Input cannot be empty!" }); }
+                 }} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">Submit</button>
+               </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -5829,26 +6897,25 @@ export default function SweetieWorldApp() {
 
 	{/* --- NEW: USERS POINT BALANCES MODAL (Updated Limit 10) --- */}
       {showUserPointsModal && (
-           <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans animate-fade-in">
-             <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-                <div className="p-5 border-b border-[#fcd385]/20 flex justify-between items-center bg-black/40">
-                  <h2 className="text-xl font-black text-[#fcd385] flex items-center gap-2"><Coins className="w-5 h-5"/> Users Point Balances</h2>
-                  <button onClick={() => {setShowUserPointsModal(false); setUserBalancesSearch('');}} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+           <div className="admin-modal-5d fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm animate-fade-in">
+             <div className="admin-modal-shell w-full max-w-4xl max-h-[90vh] flex flex-col relative">
+                <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center" style={{ borderBottomColor: "#d97706" }}>
+                  <h2 className="text-lg font-bold text-white flex items-center gap-2"><Coins className="w-5 h-5 text-[#fcd34d]"/> Users Point Balances</h2>
+                  <button onClick={() => {setShowUserPointsModal(false); setUserBalancesSearch('');}} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
                 </div>
-                
-                <div className="p-4 border-b border-zinc-800 bg-black/20 flex gap-2">
+                <div className="p-4 border-b border-[#d5e1ee] bg-[#edf4fb] flex flex-wrap gap-2">
                   <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input type="text" placeholder="Search by Exact Username..." value={userBalancesSearch} onChange={e => setUserBalancesSearch(e.target.value)} className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-[#fcd385]" />
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                    <input type="text" placeholder="Search by Exact Username..." value={userBalancesSearch} onChange={e => setUserBalancesSearch(e.target.value)} className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" />
                   </div>
-                  <button onClick={() => fetchUserBalances(false, userBalancesSearch)} className="bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition">Search</button>
-                  {userBalancesSearch && <button onClick={() => {setUserBalancesSearch(''); fetchUserBalances(false, '');}} className="bg-red-900/50 hover:bg-red-800 text-red-300 px-4 py-2 rounded-lg text-xs font-bold transition">Clear</button>}
+                  <button onClick={() => fetchUserBalances(false, userBalancesSearch)} className="a5d-btn a5d-blue px-4 py-2 text-xs">Search</button>
+                  {userBalancesSearch && <button onClick={() => {setUserBalancesSearch(''); fetchUserBalances(false, '');}} className="a5d-btn a5d-red px-4 py-2 text-xs">Clear</button>}
                 </div>
 
                 <div className="p-5 overflow-y-auto custom-scrollbar flex-1 flex flex-col">
-                   <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800 shadow-inner">
-                      <table className="w-full text-left text-sm text-zinc-300 min-w-[600px]">
-                        <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                   <div className="a5d-table-wrap">
+                      <table className="a5d-table text-left min-w-[600px]">
+                        <thead>
                            <tr>
                               <th className="px-4 py-3">Username</th>
                               <th className="px-4 py-3">Email</th>
@@ -5857,25 +6924,25 @@ export default function SweetieWorldApp() {
                         </thead>
                         <tbody>
                           {userBalancesLoading && userBalancesLogs.length === 0 ? (
-                             <tr><td colSpan={3} className="text-center py-10"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#fcd385]" /></td></tr>
+                             <tr><td colSpan={3} className="text-center py-10"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-[#0284c7]" /></td></tr>
                           ) : userBalancesLogs.length === 0 ? (
-                             <tr><td colSpan={3} className="text-center py-8 text-zinc-500 text-sm">No users found.</td></tr>
+                             <tr><td colSpan={3} className="text-center py-8 text-[#64748b] text-sm">No users found.</td></tr>
                           ) : userBalancesLogs.map((u, idx) => (
-                            <tr key={idx} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                              <td className="px-4 py-3 font-bold text-blue-400 cursor-pointer hover:underline" onClick={() => {
+                            <tr key={idx}>
+                              <td className="px-4 py-3 font-semibold text-[#0f766e] cursor-pointer hover:underline" onClick={() => {
                                   setShowUserPointsModal(false); setUserBalancesSearch(''); setUserDetailModal(u);
                               }}>{u.username}</td>
-                              <td className="px-4 py-3 text-xs text-zinc-400">{u.email}</td>
-                              <td className="px-4 py-3 text-right font-bold text-[#fcd385]">{u.points} PTS</td>
+                              <td className="px-4 py-3 text-xs text-[#475569]">{u.email}</td>
+                              <td className="px-4 py-3 text-right font-semibold text-[#92400e]"><span className="bg-[#fef3c7] border border-[#f59e0b] px-2.5 py-0.5 rounded-full text-xs">{u.points} PTS</span></td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                    </div>
                    {/* Custom Load More Pagination */}
-                   <div className="mt-4 flex items-center justify-between bg-black/40 p-3 rounded-xl border border-zinc-800">
-                      <p className="text-xs text-zinc-500 font-bold">Showing Latest Top Users</p>
-                      <button disabled={!userBalancesHasMore || userBalancesLoading} onClick={() => fetchUserBalances(true, userBalancesSearch)} className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-[#fcd385] disabled:opacity-50 rounded-lg text-xs font-bold transition flex items-center gap-2">
+                   <div className="mt-4 flex items-center justify-between bg-[#edf4fb] p-3 rounded-xl border border-[#c5d6e8]">
+                      <p className="text-xs text-[#486581] font-semibold">Showing Latest Top Users</p>
+                      <button disabled={!userBalancesHasMore || userBalancesLoading} onClick={() => fetchUserBalances(true, userBalancesSearch)} className="a5d-btn a5d-amber px-4 py-2 text-xs">
                         {userBalancesLoading ? <RefreshCw className="w-3 h-3 animate-spin"/> : 'Load Next 10'}
                       </button>
                    </div>
@@ -5886,25 +6953,23 @@ export default function SweetieWorldApp() {
 
       {/* --- NEW: INACTIVE USERS MODAL --- */}
       {showInactiveUsersModal && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-             <div className="p-5 border-b border-red-900/50 flex justify-between items-center bg-black/40">
-               <h2 className="text-xl font-black text-red-400 flex items-center gap-2"><Users className="w-5 h-5"/> Inactive Users (30+ Days)</h2>
-               <button onClick={() => {setShowInactiveUsersModal(false); setInactiveUserSearch('');}} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+        <div className="admin-modal-5d fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-4xl max-h-[90vh] flex flex-col relative">
+             <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center" style={{ borderBottomColor: "#e11d48" }}>
+               <h2 className="text-lg font-bold text-white flex items-center gap-2"><Users className="w-5 h-5 text-[#fda4af]"/> Inactive Users (30+ Days)</h2>
+               <button onClick={() => {setShowInactiveUsersModal(false); setInactiveUserSearch('');}} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
              </div>
-             
-             {/* Search Bar */}
-             <div className="p-4 border-b border-zinc-800 bg-black/20">
+             <div className="p-4 border-b border-[#d5e1ee] bg-[#edf4fb]">
                <div className="relative w-full max-w-md">
-                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                 <input type="text" placeholder="Search by Username..." value={inactiveUserSearch} onChange={e => setInactiveUserSearch(e.target.value)} className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-red-500" />
+                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                 <input type="text" placeholder="Search by Username..." value={inactiveUserSearch} onChange={e => setInactiveUserSearch(e.target.value)} className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" />
                </div>
              </div>
 
              <div className="p-5 overflow-y-auto custom-scrollbar flex-1">
-                <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800 shadow-inner">
-                   <table className="w-full text-left text-sm text-zinc-300 min-w-[600px]">
-                     <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                <div className="a5d-table-wrap">
+                   <table className="a5d-table text-left min-w-[600px]">
+                     <thead>
                         <tr>
                            <th className="px-4 py-3">Username</th>
                            <th className="px-4 py-3">Email</th>
@@ -5919,15 +6984,15 @@ export default function SweetieWorldApp() {
                           const matchSearch = u.username.toLowerCase().includes(inactiveUserSearch.toLowerCase());
                           return isInactive && matchSearch;
                        }).sort((a, b) => new Date(a.lastLoginAt || 0).getTime() - new Date(b.lastLoginAt || 0).getTime()).map(u => (
-                         <tr key={u.username} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                           <td className="px-4 py-3 font-bold text-blue-400 cursor-pointer hover:underline" onClick={() => {
+                         <tr key={u.username}>
+                           <td className="px-4 py-3 font-semibold text-[#0f766e] cursor-pointer hover:underline" onClick={() => {
                                setShowInactiveUsersModal(false);
                                setInactiveUserSearch('');
                                setUserDetailModal(u);
                            }}>{u.username}</td>
-                           <td className="px-4 py-3 text-xs text-zinc-400">{u.email}</td>
-                           <td className="px-4 py-3 text-right text-[#fcd385] font-bold">{u.points} PTS</td>
-                           <td className="px-4 py-3 text-right text-red-400 text-xs">{formatDateTime(u.lastLoginAt || '') || 'Never'}</td>
+                           <td className="px-4 py-3 text-xs text-[#475569]">{u.email}</td>
+                           <td className="px-4 py-3 text-right font-semibold text-[#92400e]">{u.points} PTS</td>
+                           <td className="px-4 py-3 text-right text-[#b91c1c] text-xs font-semibold">{formatDateTime(u.lastLoginAt || '') || 'Never'}</td>
                          </tr>
                        ))}
                      </tbody>
@@ -5940,40 +7005,38 @@ export default function SweetieWorldApp() {
 
 	{/* --- NEW: POINTS SPENT HISTORY MODAL (Updated Date Range & Total Sum) --- */}
       {showPointsSpentModal && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-purple-500/30 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-             <div className="p-5 border-b border-purple-900/50 flex justify-between items-center bg-black/40">
-               <h2 className="text-xl font-black text-purple-400 flex items-center gap-2"><ListVideo className="w-5 h-5"/> VIP Purchase Logs</h2>
-               <button onClick={() => setShowPointsSpentModal(false)} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+        <div className="admin-modal-5d fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-5xl max-h-[90vh] flex flex-col relative">
+             <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center" style={{ borderBottomColor: "#7c3aed" }}>
+               <h2 className="text-lg font-bold text-white flex items-center gap-2"><ListVideo className="w-5 h-5 text-[#d8b4fe]"/> VIP Purchase Logs</h2>
+               <button onClick={() => setShowPointsSpentModal(false)} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
              </div>
-             
-             {/* Filter & Safe Bulk Delete Section */}
-             <div className="p-4 border-b border-zinc-800 bg-black/20 flex flex-col gap-4">
+             <div className="p-4 border-b border-[#d5e1ee] bg-[#edf4fb] flex flex-col gap-3">
                
                <div className="flex flex-wrap gap-4 items-center justify-between">
                  <div className="flex items-center gap-2 flex-wrap flex-1">
                    <div className="relative w-full sm:w-64">
-                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                     <input type="text" placeholder="Exact Movie Title..." value={purchaseLogTitleFilter} onChange={e => setPurchaseLogTitleFilter(e.target.value)} className="w-full bg-black border border-zinc-700 pl-9 pr-4 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500" />
+                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                     <input type="text" placeholder="Exact Movie Title..." value={purchaseLogTitleFilter} onChange={e => setPurchaseLogTitleFilter(e.target.value)} className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs" />
                    </div>
                    <div className="flex items-center gap-2">
-                     <input type="date" value={purchaseLogDateFrom} onChange={e => setPurchaseLogDateFrom(e.target.value)} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500 cursor-pointer" />
-                     <span className="text-zinc-500 text-xs">To</span>
-                     <input type="date" value={purchaseLogDateTo} onChange={e => setPurchaseLogDateTo(e.target.value)} className="bg-black border border-zinc-700 px-3 py-2 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500 cursor-pointer" />
+                     <input type="date" value={purchaseLogDateFrom} onChange={e => setPurchaseLogDateFrom(e.target.value)} className="admin-5d-input px-3 py-2 text-xs cursor-pointer" />
+                     <span className="text-[#486581] text-xs font-semibold">To</span>
+                     <input type="date" value={purchaseLogDateTo} onChange={e => setPurchaseLogDateTo(e.target.value)} className="admin-5d-input px-3 py-2 text-xs cursor-pointer" />
                      
-                     <button onClick={() => { fetchPurchaseLogs(false, purchaseLogDateFrom, purchaseLogDateTo, purchaseLogTitleFilter); }} className="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow border border-purple-500">Search</button>
-                     <button onClick={() => { setPurchaseLogDateFrom(''); setPurchaseLogDateTo(''); setPurchaseLogTitleFilter(''); setPurchaseLogTotalSum(null); fetchPurchaseLogs(false, '', '', ''); }} className="text-xs bg-zinc-800 hover:bg-zinc-700 text-white px-3 py-2 rounded-lg font-bold transition shadow border border-zinc-700">Clear</button>
+                     <button onClick={() => { fetchPurchaseLogs(false, purchaseLogDateFrom, purchaseLogDateTo, purchaseLogTitleFilter); }} className="a5d-btn a5d-purple px-4 py-2 text-xs">Search</button>
+                     <button onClick={() => { setPurchaseLogDateFrom(''); setPurchaseLogDateTo(''); setPurchaseLogTitleFilter(''); setPurchaseLogTotalSum(null); fetchPurchaseLogs(false, '', '', ''); }} className="a5d-btn a5d-slate px-3.5 py-2 text-xs">Clear</button>
                    </div>
                  </div>
                </div>
                
                {/* Summary & Delete Bar */}
-               <div className="flex justify-between items-center bg-black/40 p-3 rounded-lg border border-purple-900/30">
+               <div className="flex flex-wrap justify-between items-center gap-2 bg-white p-3 rounded-xl border border-[#d8b4fe]">
                   <div>
                     {purchaseLogTotalSum !== null ? (
-                        <p className="text-sm text-zinc-300 font-bold">Total Points Spent for Result: <span className="text-lg font-black text-purple-400 ml-2">{purchaseLogTotalSum.toLocaleString()} PTS</span></p>
+                        <p className="text-sm text-[#334e68] font-semibold">Total Points Spent for Result: <span className="text-lg font-bold text-[#6d28d9] ml-2">{purchaseLogTotalSum.toLocaleString()} PTS</span></p>
                     ) : (
-                        <p className="text-xs text-zinc-500">Search to see Total Sum.</p>
+                        <p className="text-xs text-[#64748b]">Search to see Total Sum.</p>
                     )}
                   </div>
                   
@@ -5998,7 +7061,7 @@ export default function SweetieWorldApp() {
                               } catch (error) { console.error(error); showToast("ဖျက်သိမ်းရာတွင် အမှားအယွင်းရှိနေပါသည်။"); } finally { isSyncing.current = false; }
                           }
                         });
-                    }} className="bg-red-900/50 hover:bg-red-800 text-red-400 hover:text-white px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1 border border-red-900/50 shadow-inner">
+                    }} className="a5d-btn a5d-red px-4 py-2 text-xs">
                        <Trash2 className="w-4 h-4"/> Delete Filtered Data
                     </button>
                   )}
@@ -6007,9 +7070,9 @@ export default function SweetieWorldApp() {
 
              {/* Table Section */}
              <div className="p-5 overflow-y-auto custom-scrollbar flex-1 flex flex-col">
-                <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800 shadow-inner">
-                   <table className="w-full text-left text-sm text-zinc-300 min-w-[700px]">
-                     <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                <div className="a5d-table-wrap">
+                   <table className="a5d-table text-left min-w-[700px]">
+                     <thead>
                         <tr>
                            <th className="px-4 py-3">Date / Time</th>
                            <th className="px-4 py-3">User</th>
@@ -6021,17 +7084,17 @@ export default function SweetieWorldApp() {
                        {purchaseLogsLoading && purchaseLogs.length === 0 ? (
                           <tr><td colSpan={4} className="text-center py-10"><RefreshCw className="w-5 h-5 animate-spin mx-auto text-purple-500" /></td></tr>
                        ) : purchaseLogs.length === 0 ? (
-                          <tr><td colSpan={4} className="text-center py-8 text-zinc-500 text-sm">No records found.</td></tr>
+                          <tr><td colSpan={4} className="text-center py-8 text-[#64748b] text-sm">No records found.</td></tr>
                        ) : purchaseLogs.map((log, idx) => (
-                         <tr key={idx} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                           <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">{formatDateTime(log.date)}</td>
-                           <td className="px-4 py-3 font-bold text-blue-400 cursor-pointer hover:underline" onClick={() => {
+                         <tr key={idx}>
+                           <td className="px-4 py-3 text-xs text-[#475569] whitespace-nowrap">{formatDateTime(log.date)}</td>
+                           <td className="px-4 py-3 font-semibold text-[#0f766e] cursor-pointer hover:underline" onClick={() => {
                                setShowPointsSpentModal(false);
                                const user = users.find(u => u.username === log.username);
                                if(user) setUserDetailModal(user);
                            }}>{log.username}</td>
-                           <td className="px-4 py-3 font-bold text-white">{log.title}</td>
-                           <td className="px-4 py-3 text-right font-bold text-purple-400">-{log.amount} PTS</td>
+                           <td className="px-4 py-3 font-medium text-[#0f2942]">{log.title}</td>
+                           <td className="px-4 py-3 text-right font-semibold text-[#6d28d9]">-{log.amount} PTS</td>
                          </tr>
                        ))}
                      </tbody>
@@ -6039,12 +7102,12 @@ export default function SweetieWorldApp() {
                 </div>
                 
                 {/* Custom Load More Pagination for Limit(10) */}
-                <div className="mt-4 flex items-center justify-between bg-black/40 p-3 rounded-xl border border-zinc-800">
-                   <p className="text-xs text-zinc-500 font-bold">Showing Latest Logs</p>
+                <div className="mt-4 flex items-center justify-between bg-[#edf4fb] p-3 rounded-xl border border-[#c5d6e8]">
+                   <p className="text-xs text-[#486581] font-semibold">Showing Latest Logs</p>
                    <button 
                      disabled={!purchaseLogsHasMore || purchaseLogsLoading}
                      onClick={() => fetchPurchaseLogs(true, purchaseLogDateFrom, purchaseLogDateTo, purchaseLogTitleFilter)}
-                     className="px-4 py-2 bg-purple-900/50 hover:bg-purple-800 text-purple-300 disabled:opacity-50 rounded-lg text-xs font-bold transition flex items-center gap-2 border border-purple-900/50 shadow-inner"
+                     className="a5d-btn a5d-purple px-4 py-2 text-xs"
                    >
                      {purchaseLogsLoading ? <RefreshCw className="w-3 h-3 animate-spin"/> : 'Load Next 10'}
                    </button>
@@ -6056,16 +7119,16 @@ export default function SweetieWorldApp() {
 
       {/* --- NEW: PAYMENT METHOD DETAIL MODAL --- */}
       {selectedMethodForDetail && (
-         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-blue-500/30 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
-               <div className="p-5 border-b border-blue-900/50 flex justify-between items-center bg-black/40">
-                 <h2 className="text-xl font-black text-blue-400 flex items-center gap-2"><CreditCard className="w-5 h-5"/> Transactions: {selectedMethodForDetail}</h2>
-                 <button onClick={() => setSelectedMethodForDetail(null)} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+         <div className="admin-modal-5d fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+            <div className="admin-modal-shell w-full max-w-4xl max-h-[90vh] flex flex-col relative">
+               <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center">
+                 <h2 className="text-lg font-bold text-white flex items-center gap-2"><CreditCard className="w-5 h-5 text-[#38bdf8]"/> Transactions: {selectedMethodForDetail}</h2>
+                 <button onClick={() => setSelectedMethodForDetail(null)} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
                </div>
                <div className="p-5 overflow-y-auto custom-scrollbar flex-1 flex flex-col">
-                  <div className="overflow-x-auto bg-black/20 rounded-xl border border-zinc-800 shadow-inner">
-                     <table className="w-full text-left text-sm text-zinc-300 min-w-[600px]">
-                       <thead className="text-[10px] uppercase bg-black/60 text-zinc-400 border-b border-zinc-800">
+                  <div className="a5d-table-wrap">
+                     <table className="a5d-table text-left min-w-[600px]">
+                       <thead>
                           <tr>
                              <th className="px-4 py-3">Date</th>
                              <th className="px-4 py-3">User</th>
@@ -6075,17 +7138,17 @@ export default function SweetieWorldApp() {
                        </thead>
                        <tbody>
                          {paginatedMethodDetailLogs.length === 0 ? (
-                           <tr><td colSpan={4} className="text-center py-8 text-zinc-500 text-sm">No records found.</td></tr>
+                           <tr><td colSpan={4} className="text-center py-8 text-[#64748b] text-sm">No records found.</td></tr>
                          ) : paginatedMethodDetailLogs.map(req => (
-                           <tr key={req.id} className="border-b border-zinc-800/50 hover:bg-white/5 transition">
-                             <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">{formatDateTime(req.date)}</td>
-                             <td className="px-4 py-3 font-bold text-blue-400 cursor-pointer hover:underline hover:text-blue-300" onClick={() => {
+                           <tr key={req.id}>
+                             <td className="px-4 py-3 text-xs text-[#475569] whitespace-nowrap">{formatDateTime(req.date)}</td>
+                             <td className="px-4 py-3 font-semibold text-[#0f766e] cursor-pointer hover:underline" onClick={() => {
                                 setSelectedMethodForDetail(null);
                                 const user = users.find(u => u.username === req.username);
                                 if (user) setUserDetailModal(user);
                              }}>{req.username}</td>
-                             <td className="px-4 py-3 font-mono text-[#fcd385]">{req.idCode}</td>
-                             <td className="px-4 py-3 text-right text-emerald-400 font-bold">+{req.amount}</td>
+                             <td className="px-4 py-3 font-mono text-[#334155]"><span className="bg-[#f1f5f9] border border-[#cbd5e1] px-2 py-0.5 rounded text-xs">{req.idCode}</span></td>
+                             <td className="px-4 py-3 text-right text-[#047857] font-semibold">+{req.amount}</td>
                            </tr>
                          ))}
                        </tbody>
