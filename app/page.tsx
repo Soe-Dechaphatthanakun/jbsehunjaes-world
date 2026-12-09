@@ -209,12 +209,12 @@ const getSocialIcon = (platform: string) => {
   if (lower.includes('telegram') || lower.includes('tg')) return <Send className="w-4 h-4 text-[#0088cc]"/>;
   if (lower.includes('viber')) return <MessageCircle className="w-4 h-4 text-[#7360f2]"/>;
   if (lower.includes('phone') || lower.includes('call') || lower.includes('whatsapp')) return <Phone className="w-4 h-4 text-emerald-500"/>;
-  return <Link2 className="w-4 h-4 text-[#fcd385]"/>;
+  return <Link2 className="w-4 h-4 text-[#0284c7]"/>;
 };
 
 const MessageSquareIcon = ({unreadCount}: {unreadCount: number}) => (
   <div className="relative">
-    <MessageCircle className="w-4 h-4 text-[#fcd385]" />
+    <MessageCircle className="w-4 h-4 text-[#0284c7]" />
     {unreadCount > 0 && <span className="absolute -top-1.5 -right-1.5 bg-red-600 w-2.5 h-2.5 rounded-full border border-black animate-pulse"></span>}
   </div>
 );
@@ -2298,9 +2298,9 @@ export default function SweetieWorldApp() {
 
   if (isInitialLoad) {
     return (
-      <div translate="no" className="notranslate min-h-screen bg-[#111111] flex flex-col items-center justify-center text-[#fcd385]">
-        <div className="w-12 h-12 border-4 border-[#fcd385] border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="font-bold tracking-widest uppercase text-sm">Loading Jbsehunjae’s World...</p>
+      <div translate="no" className="notranslate min-h-screen bg-gradient-to-br from-[#dce6f0] to-[#cedbe8] flex flex-col items-center justify-center text-[#0f2942]" style={{ fontFamily: "'Cambria', 'Caladea', 'Times New Roman', 'Pyidaungsu', 'Noto Sans Myanmar', serif" }}>
+        <div className="w-12 h-12 border-4 border-[#0284c7] border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="font-bold tracking-widest uppercase text-sm text-[#0f3d56]">Loading Jbsehunjae’s World...</p>
       </div>
     );
   }
@@ -2309,7 +2309,7 @@ export default function SweetieWorldApp() {
   // 6. RENDER JSX
   // ==========================================
   return (
-    <div translate="no" className="notranslate min-h-screen bg-[#111111] text-gray-100 pb-20" style={{ fontFamily: '"Georgia", "Times New Roman", "Myanmar Text", serif' }}>
+    <div translate="no" className="sw-unified-root notranslate min-h-screen bg-gradient-to-br from-[#dce6f0] to-[#cedbe8] text-[#132236] pb-20" style={{ fontFamily: "'Cambria', 'Caladea', 'Times New Roman', 'Pyidaungsu', 'Noto Sans Myanmar', serif" }}>
       
       {/* CSS For Right to Left Marquee & Calendar Icon Invert */}
       <style dangerouslySetInnerHTML={{__html: `
@@ -2325,17 +2325,16 @@ export default function SweetieWorldApp() {
           will-change: transform;
         }
         ::-webkit-calendar-picker-indicator {
-          filter: invert(1);
-          opacity: 0.7;
+          filter: none !important;
+          opacity: 0.85;
           cursor: pointer;
         }
 
-
         /* =====================================================================
-           ADMIN PANEL SUPPORT SYSTEM — EYE-CARE 5D THEME & TYPOGRAPHY
-           Strictly scoped to .admin-5d-scope and .admin-modal-5d so the
-           Main Website (User View) stays 100% untouched.
+           UNIFIED EYE-CARE 5D THEME & TYPOGRAPHY (MAIN WEBSITE + ADMIN PANEL)
            ===================================================================== */
+        .sw-unified-root,
+        .sw-unified-root *,
         .admin-5d-scope,
         .admin-5d-scope *,
         .admin-modal-5d,
@@ -2345,6 +2344,9 @@ export default function SweetieWorldApp() {
           -webkit-font-smoothing: antialiased;
           -moz-osx-font-smoothing: grayscale;
         }
+        .sw-unified-root code,
+        .sw-unified-root pre,
+        .sw-unified-root .font-mono,
         .admin-5d-scope code,
         .admin-5d-scope pre,
         .admin-5d-scope .font-mono,
@@ -2643,49 +2645,49 @@ export default function SweetieWorldApp() {
 
       {/* --- TOAST --- */}
       {toastMessage && (
-        <div className={`fixed top-24 right-6 z-[350] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl animate-bounce ${adminDashboardOpen ? 'admin-modal-5d bg-[#0f766e] text-white border border-[#5eead4]' : 'bg-[#6b1111] text-[#fcd385] border border-[#fcd385]'}`}>
-          <Sparkles className="w-5 h-5" />
+        <div className="admin-modal-5d fixed top-24 right-6 z-[350] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl animate-bounce bg-[#0f766e] text-white border border-[#5eead4]">
+          <Sparkles className="w-5 h-5 text-[#99f6e4]" />
           <span className="font-semibold text-sm">{toastMessage}</span>
         </div>
       )}
 
       {/* --- MOBILE SIDEBAR MENU (HAMBURGER) --- */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-[100] flex font-sans lg:hidden">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-          <div className="relative w-64 bg-[#161616] h-full shadow-2xl flex flex-col border-r border-[#fcd385]/20 animate-slide-in">
-             <div className="flex justify-between items-center p-5 border-b border-[#fcd385]/20 bg-[#1a1a1a]">
-                <h3 className="text-lg font-black text-[#fcd385] tracking-wider italic">Menu</h3>
-                <button onClick={() => setSidebarOpen(false)} className="text-zinc-400 hover:text-white transition p-1"><X className="w-6 h-6"/></button>
+        <div className="fixed inset-0 z-[100] flex lg:hidden">
+          <div className="absolute inset-0 bg-[#0f172a]/65 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
+          <div className="admin-5d-sidebar relative w-72 max-w-[82%] h-full shadow-2xl flex flex-col animate-slide-in">
+             <div className="flex justify-between items-center p-4 border-b border-[#2a3e54] bg-[#14202e]">
+                <h3 className="text-lg font-bold text-[#7dd3fc] tracking-wider">Menu</h3>
+                <button onClick={() => setSidebarOpen(false)} className="text-slate-300 hover:text-white transition p-1"><X className="w-6 h-6"/></button>
              </div>
              
              {/* Unauthenticated User Quick Actions in Sidebar */}
              {!currentUser && (
-                <div className="p-4 flex gap-2 border-b border-zinc-800">
-                  <button onClick={() => {setAuthMode('login'); setAuthModalOpen(true); setSidebarOpen(false);}} className="flex-1 text-sm font-bold bg-[#fcd385] text-[#3e1717] py-2 rounded-md hover:bg-yellow-400 transition shadow">{t.loginBtn}</button>
-                  <button onClick={() => {setAuthMode('register'); setAuthModalOpen(true); setSidebarOpen(false);}} className="flex-1 text-sm font-bold border border-[#fcd385] text-[#fcd385] py-2 rounded-md hover:bg-[#fcd385]/10 transition">{t.signUpBtn}</button>
+                <div className="p-4 flex gap-2 border-b border-[#2a3e54]">
+                  <button onClick={() => {setAuthMode('login'); setAuthModalOpen(true); setSidebarOpen(false);}} className="a5d-btn a5d-blue flex-1 text-xs py-2">{t.loginBtn}</button>
+                  <button onClick={() => {setAuthMode('register'); setAuthModalOpen(true); setSidebarOpen(false);}} className="a5d-btn a5d-teal flex-1 text-xs py-2">{t.signUpBtn}</button>
                 </div>
              )}
 
              <nav className="flex-1 overflow-y-auto p-4 flex flex-col">
                 <div className="space-y-3">
-                  <button onClick={() => {setActiveTab('home'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition ${activeTab === 'home' && !adminDashboardOpen ? 'bg-[#fcd385] text-[#3e1717]' : 'bg-[#1f1f1f] text-zinc-300 hover:text-white border border-zinc-800'}`}><Home className="w-5 h-5"/> {t.home}</button>
-                  <button onClick={() => {setActiveTab('promo'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition ${activeTab === 'promo' && !adminDashboardOpen ? 'bg-[#fcd385] text-[#3e1717]' : 'bg-[#1f1f1f] text-zinc-300 hover:text-white border border-zinc-800'}`}><Gift className="w-5 h-5"/> {t.promotions}</button>
-                  <button onClick={() => {setActiveTab('faq'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition ${activeTab === 'faq' && !adminDashboardOpen ? 'bg-[#fcd385] text-[#3e1717]' : 'bg-[#1f1f1f] text-zinc-300 hover:text-white border border-zinc-800'}`}><HelpCircle className="w-5 h-5"/> {t.faq}</button>
+                  <button onClick={() => {setActiveTab('home'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`admin-nav-btn admin-nav-c1 ${activeTab === 'home' && !adminDashboardOpen ? 'is-active' : ''}`}><span className="flex items-center gap-2.5"><Home className="w-4 h-4"/> {t.home}</span></button>
+                  <button onClick={() => {setActiveTab('promo'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`admin-nav-btn admin-nav-c7 ${activeTab === 'promo' && !adminDashboardOpen ? 'is-active' : ''}`}><span className="flex items-center gap-2.5"><Gift className="w-4 h-4"/> {t.promotions}</span></button>
+                  <button onClick={() => {setActiveTab('faq'); setAdminDashboardOpen(false); setSidebarOpen(false);}} className={`admin-nav-btn admin-nav-c8 ${activeTab === 'faq' && !adminDashboardOpen ? 'is-active' : ''}`}><span className="flex items-center gap-2.5"><HelpCircle className="w-4 h-4"/> {t.faq}</span></button>
                   
                   {currentUser?.role === 'admin' && (
-                    <button onClick={() => {syncLatestData(); setAdminDashboardOpen(true); setSidebarOpen(false);}} className="w-full mt-6 flex items-center gap-3 p-3 rounded-xl font-bold bg-red-900/50 text-red-200 border border-red-500/30 hover:bg-red-800 transition">
+                    <button onClick={() => {syncLatestData(); setAdminDashboardOpen(true); setSidebarOpen(false);}} className={`admin-nav-btn admin-nav-c6 mt-4 ${adminDashboardOpen ? 'is-active' : ''}`}>
                       <ShieldCheck className="w-5 h-5"/> {t.adminPanel}
                     </button>
                   )}
                 </div>
 
                 {/* Dynamic Contact Links inside Sidebar (Available anytime) */}
-                <div className="mt-8 pt-6 border-t border-[#fcd385]/10">
-                   <h4 className="text-xs font-bold text-[#fcd385] mb-3 uppercase tracking-wider">{lang === 'en' ? 'Contact Us' : 'ဆက်သွယ်ရန်'}</h4>
+                <div className="mt-8 pt-5 border-t border-[#2a3e54]">
+                   <h4 className="text-xs font-bold text-[#7dd3fc] mb-3 uppercase tracking-wider">{lang === 'en' ? 'Contact Us' : 'ဆက်သွယ်ရန်'}</h4>
                    <div className="space-y-2">
                       {siteConfig.socialLinks?.map(link => (
-                         <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-2.5 bg-black/20 hover:bg-white/5 rounded-xl transition text-zinc-300 hover:text-white font-bold text-sm">
+                         <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-2.5 bg-[#162332] hover:bg-[#1e3247] border border-[#2a3e54] rounded-xl transition text-slate-200 hover:text-white font-semibold text-sm">
                            {link.logo ? <img src={link.logo} alt={link.platform} className="w-5 h-5 object-contain rounded-full" /> : getSocialIcon(link.platform)} 
                            {link.platform}
                          </a>
@@ -2698,25 +2700,25 @@ export default function SweetieWorldApp() {
       )}
 
       {/* --- DESKTOP & MOBILE NAVIGATION HEADER --- */}
-      <header className="sticky top-0 z-40 bg-[#161616]/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex flex-wrap gap-4 items-center justify-between shadow-lg">
+      <header className="sticky top-0 z-40 bg-gradient-to-b from-[#1b2a3a] to-[#121d29] border-b border-[#2a3e54] px-4 py-3 flex flex-wrap gap-4 items-center justify-between shadow-lg">
         <div className="flex items-center gap-4 lg:gap-8">
-          <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-zinc-300 hover:text-white"><Menu className="w-7 h-7" /></button>
+          <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-slate-200 hover:text-white"><Menu className="w-7 h-7" /></button>
           <a href="#" className="flex items-center gap-2 group" onClick={() => {setActiveTab('home'); setAdminDashboardOpen(false); setSelectedShow(null);}}>
-            <div className="text-xl md:text-2xl font-black tracking-wider bg-gradient-to-r from-[#fcd385] to-[#d4af37] bg-clip-text text-transparent italic">Jbsehunjae’s World</div>
+            <div className="text-xl md:text-2xl font-bold tracking-wider bg-gradient-to-r from-[#7dd3fc] via-[#e0f2fe] to-[#5eead4] bg-clip-text text-transparent">Jbsehunjae’s World</div>
           </a>
-          <nav className="hidden lg:flex items-center gap-1 bg-[#1f1f1f] p-1 rounded-xl border border-zinc-800 font-sans">
-            <button onClick={() => {setActiveTab('home'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm font-bold transition ${activeTab === 'home' && !adminDashboardOpen ? 'bg-[#333] text-white' : 'text-zinc-400 hover:text-white'}`}><Home className="w-4 h-4"/> {t.home}</button>
-            <button onClick={() => {setActiveTab('promo'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm font-bold transition ${activeTab === 'promo' && !adminDashboardOpen ? 'bg-[#333] text-white' : 'text-zinc-400 hover:text-white'}`}><Gift className="w-4 h-4"/> {t.promotions}</button>
-            <button onClick={() => {setActiveTab('faq'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm font-bold transition ${activeTab === 'faq' && !adminDashboardOpen ? 'bg-[#333] text-white' : 'text-zinc-400 hover:text-white'}`}><HelpCircle className="w-4 h-4"/> {t.faq}</button>
+          <nav className="hidden lg:flex items-center gap-1.5 bg-[#0f1822] p-1 rounded-xl border border-[#2b4057]">
+            <button onClick={() => {setActiveTab('home'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm transition ${activeTab === 'home' && !adminDashboardOpen ? 'a5d-btn a5d-blue' : 'text-slate-300 hover:text-white font-semibold'}`}><Home className="w-4 h-4"/> {t.home}</button>
+            <button onClick={() => {setActiveTab('promo'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm transition ${activeTab === 'promo' && !adminDashboardOpen ? 'a5d-btn a5d-purple' : 'text-slate-300 hover:text-white font-semibold'}`}><Gift className="w-4 h-4"/> {t.promotions}</button>
+            <button onClick={() => {setActiveTab('faq'); setAdminDashboardOpen(false);}} className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm transition ${activeTab === 'faq' && !adminDashboardOpen ? 'a5d-btn a5d-teal' : 'text-slate-300 hover:text-white font-semibold'}`}><HelpCircle className="w-4 h-4"/> {t.faq}</button>
             
             {/* Desktop Contact Us Dropdown (Visible to everyone) */}
             <div className="relative group hidden lg:block">
-               <button className={`px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm font-bold transition text-zinc-400 hover:text-white`}>
+               <button className="px-4 py-1.5 rounded-lg flex items-center gap-2 text-sm font-semibold transition text-slate-300 hover:text-white">
                   <Phone className="w-4 h-4"/> {t.contactUs}
                </button>
-               <div className="absolute top-full left-0 mt-1 w-48 bg-[#1a1a1a] border border-[#fcd385]/30 rounded-xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all flex flex-col overflow-hidden z-50">
+               <div className="absolute top-full left-0 mt-1.5 w-52 bg-white border border-[#b7c9dc] rounded-xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all flex flex-col overflow-hidden z-50">
                   {siteConfig.socialLinks?.map(link => (
-                     <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-3 hover:bg-white/5 transition text-zinc-300 hover:text-white font-bold text-sm">
+                     <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-3 hover:bg-[#eaf4ff] transition text-[#0f2942] font-semibold text-sm border-b border-[#e2ebf4] last:border-b-0">
                        {link.logo ? <img src={link.logo} alt={link.platform} className="w-5 h-5 object-contain rounded-full bg-white/10 p-0.5" /> : getSocialIcon(link.platform)} 
                        {link.platform}
                      </a>
@@ -2727,22 +2729,22 @@ export default function SweetieWorldApp() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-1 bg-[#1f1f1f] border border-zinc-700 hover:border-[#fcd385]/50 rounded-lg px-2 py-1.5 sm:px-2 sm:py-1.5 transition cursor-pointer font-sans shrink-0">
-            <Globe className="w-4 h-4 text-[#fcd385]" />
-            <select value={lang} onChange={(e) => setLang(e.target.value as 'mm' | 'en')} className="bg-transparent text-white text-xs font-bold focus:outline-none cursor-pointer">
+          <div className="flex items-center gap-1.5 bg-[#162332] border border-[#354d66] hover:border-[#38bdf8] rounded-lg px-2.5 py-1.5 transition cursor-pointer shrink-0">
+            <Globe className="w-4 h-4 text-[#38bdf8]" />
+            <select value={lang} onChange={(e) => setLang(e.target.value as 'mm' | 'en')} className="bg-[#162332] text-white text-xs font-semibold focus:outline-none cursor-pointer">
               <option value="mm">မြန်မာ</option>
               <option value="en">English</option>
             </select>
           </div>
-          <div className="relative hidden sm:block font-sans">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-            <input type="text" placeholder={t.searchPlaceholder} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="bg-[#1f1f1f] border border-zinc-700 pl-9 pr-4 py-1.5 rounded-full text-xs text-white focus:outline-none focus:border-[#fcd385] w-48 transition-all" />
+          <div className="relative hidden sm:block">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+            <input type="text" placeholder={t.searchPlaceholder} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="admin-5d-input pl-9 pr-4 py-1.5 rounded-full text-xs w-52" />
           </div>
 
           {currentUser ? (
             <div className="flex items-center gap-2 sm:gap-4 font-sans relative">
               {currentUser.role === 'admin' && (
-                <button onClick={() => {syncLatestData(); setAdminDashboardOpen(true);}} className="hidden sm:flex text-xs bg-gradient-to-b from-[#dc2626] via-[#991b1b] to-[#450a0a] text-white border-t border-red-300/60 hover:brightness-110 px-3.5 py-1.5 rounded-xl font-black transition-all duration-150 items-center gap-1.5 shadow-[0_4px_0_#2b0505,0_6px_14px_rgba(220,38,38,0.4),inset_0_1px_2px_rgba(255,255,255,0.4)] active:translate-y-[3px] active:shadow-[0_1px_0_#2b0505]">
+                <button onClick={() => {syncLatestData(); setAdminDashboardOpen(true);}} className="hidden sm:flex a5d-btn a5d-red text-xs px-3.5 py-1.5">
                   <ShieldCheck className="w-4 h-4" /> Admin
                 </button>
               )}
@@ -2750,16 +2752,16 @@ export default function SweetieWorldApp() {
               {/* NOTIFICATION BELL (Admin Only) */}
               {currentUser.role === 'admin' && (
                 <div className="relative shrink-0" ref={notiRef}>
-                   <button onClick={() => {setNotiDropdownOpen(!notiDropdownOpen);}} className="p-2 bg-[#1f1f1f] rounded-full border border-zinc-700 hover:border-[#fcd385]/50 transition relative flex items-center justify-center">
-                      <Bell className={`w-5 h-5 ${unreadNotiCount > 0 ? 'text-[#fcd385]' : 'text-zinc-400'}`} />
-                      {unreadNotiCount > 0 && <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black w-4 h-4 flex items-center justify-center rounded-full border border-[#161616] animate-pulse">{unreadNotiCount}</span>}
+                   <button onClick={() => {setNotiDropdownOpen(!notiDropdownOpen);}} className="p-2 bg-[#162332] rounded-full border border-[#354d66] hover:border-[#38bdf8] transition relative flex items-center justify-center">
+                      <Bell className={`w-5 h-5 ${unreadNotiCount > 0 ? 'text-[#38bdf8]' : 'text-slate-300'}`} />
+                      {unreadNotiCount > 0 && <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-bold w-4 h-4 flex items-center justify-center rounded-full border border-[#121d29] animate-pulse">{unreadNotiCount}</span>}
                    </button>
                    
                    {/* NOTIFICATION DROPDOWN */}
                    {notiDropdownOpen && (
-                     <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-12 sm:mt-1 w-auto sm:w-[320px] max-h-[70vh] sm:max-h-[80vh] bg-[#1a1a1a] border border-[#fcd385]/30 shadow-2xl rounded-2xl z-[200] flex flex-col overflow-hidden animate-fade-in mx-auto">
-                        <div className="p-4 border-b border-zinc-800 bg-[#161616] flex justify-between items-center">
-                          <h4 className="font-bold text-[#fcd385] flex items-center gap-2"><Bell className="w-4 h-4"/> {t.notifications}</h4>
+                     <div className="admin-modal-shell fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-12 sm:mt-1 w-auto sm:w-[330px] max-h-[70vh] sm:max-h-[80vh] z-[200] flex flex-col animate-fade-in mx-auto">
+                        <div className="admin-modal-hdr px-4 py-3 flex justify-between items-center">
+                          <h4 className="font-bold text-white flex items-center gap-2 text-sm"><Bell className="w-4 h-4 text-[#38bdf8]"/> {t.notifications}</h4>
                           {myNotis.length > 0 && <button onClick={() => setNotifications(notifications.map(n => {
                             const isMine = n.targetUser === 'all' || n.targetUser === currentUser?.username || (currentUser?.role === 'admin' && n.targetUser === 'admin');
                             if (!isMine) return n;
@@ -2768,19 +2770,19 @@ export default function SweetieWorldApp() {
                               return currentReadBy.includes(currentUser.username) ? n : { ...n, readBy: [...currentReadBy, currentUser.username] };
                             }
                             return { ...n, isRead: true };
-                          }))} className="text-[10px] text-zinc-400 hover:text-white transition">{t.markAllRead}</button>}
+                          }))} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>}
                         </div>
                         <div className="flex-1 overflow-y-auto max-h-[300px] custom-scrollbar">
-                           {myNotis.length === 0 ? <p className="text-xs text-zinc-500 text-center py-6">{t.noNoti}</p> : myNotis.map(n => {
+                           {myNotis.length === 0 ? <p className="text-xs text-[#64748b] text-center py-6 bg-white">{t.noNoti}</p> : myNotis.map(n => {
                              const isActuallyRead = n.targetUser === 'all' ? (n.readBy && currentUser && n.readBy.includes(currentUser.username)) : n.isRead;
                              return (
-                             <div key={n.id} onClick={() => handleNotiClick(n)} className={`p-4 border-b border-zinc-800/50 cursor-pointer hover:bg-black/40 transition flex gap-3 ${isActuallyRead ? 'opacity-60' : 'bg-[#2b0303]/30 border-l-2 border-l-[#fcd385]'}`}>
-                                <div className="shrink-0 mt-1">
-                                  {n.actionType === 'point_request' ? <AlertCircle className="w-5 h-5 text-yellow-400"/> : n.actionType === 'point_approve' ? <CheckCircle className="w-5 h-5 text-emerald-400"/> : n.actionType === 'point_reject' ? <XCircle className="w-5 h-5 text-red-500"/> : <Mail className="w-5 h-5 text-blue-400"/>}
+                             <div key={n.id} onClick={() => handleNotiClick(n)} className={`p-3.5 border-b border-[#e2ebf4] cursor-pointer hover:bg-[#eaf4ff] transition flex gap-3 ${isActuallyRead ? 'bg-white opacity-75' : 'bg-[#eef7ff] border-l-4 border-l-[#0284c7]'}`}>
+                                <div className="shrink-0 mt-0.5">
+                                  {n.actionType === 'point_request' ? <AlertCircle className="w-5 h-5 text-[#d97706]"/> : n.actionType === 'point_approve' ? <CheckCircle className="w-5 h-5 text-[#059669]"/> : n.actionType === 'point_reject' ? <XCircle className="w-5 h-5 text-[#dc2626]"/> : <Mail className="w-5 h-5 text-[#0284c7]"/>}
                                 </div>
                                 <div>
-                                  <p className={`text-xs ${isActuallyRead ? 'text-zinc-300' : 'text-white font-bold'} mb-1`}>{n.message}</p>
-                                  <span className="text-[9px] text-zinc-500">{formatDateTime(n.date)}</span>
+                                  <p className={`text-xs ${isActuallyRead ? 'text-[#334155]' : 'text-[#0f2942] font-bold'} mb-1`}>{n.message}</p>
+                                  <span className="text-[10px] text-[#64748b]">{formatDateTime(n.date)}</span>
                                 </div>
                              </div>
                              );
@@ -2811,19 +2813,19 @@ export default function SweetieWorldApp() {
                   setPayStep('menu'); 
                   setPointModalOpen(true);
                 }
-              }} className="flex items-center gap-1.5 sm:gap-2 bg-gradient-to-b from-[#4a1010] via-[#2b0303] to-[#140101] border-t-2 border-x border-[#fcd385] text-[#fcd385] px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-full text-sm sm:text-base font-black shadow-[0_4px_0_#714f07,0_7px_16px_rgba(252,211,133,0.35),inset_0_1px_2px_rgba(255,255,255,0.35)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.8)] transition-all duration-150 shrink-0">
-                <Coins className="w-5 h-5 text-yellow-400 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" /> <span className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">{currentUser.points} {t.pts}</span>
+              }} className="a5d-btn a5d-amber rounded-full px-3.5 py-1.5 sm:px-4 text-xs sm:text-sm shrink-0">
+                <Coins className="w-4 h-4 text-[#fef08a]" /> <span>{currentUser.points} {t.pts}</span>
               </button>
               
               {/* BIGGER USER PROFILE BUTTON */}
-              <div onClick={() => {syncLatestData(); setUserMenuTab('menu'); setUserMenuOpen(true);}} className="cursor-pointer p-2 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] rounded-full hover:brightness-110 active:translate-y-[3px] transition-all duration-150 border-t border-white/80 shadow-[0_4px_0_#714f07,0_7px_14px_rgba(252,211,133,0.4),inset_0_1px_2px_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#714f07] flex items-center justify-center shrink-0">
-                 <User className="w-5 h-5 text-[#3e1717]" />
+              <div onClick={() => {syncLatestData(); setUserMenuTab('menu'); setUserMenuOpen(true);}} className="a5d-btn a5d-teal rounded-full p-2 shrink-0">
+                 <User className="w-5 h-5 text-white" />
               </div>
             </div>
           ) : (
             <div className="flex items-center gap-2.5 font-sans">
-              <button onClick={() => {setAuthForm({username:'', email:'', password:''}); setAuthError(''); setAuthMode('login'); setAuthModalOpen(true);}} className="text-xs sm:text-sm font-black bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] px-3.5 sm:px-5 py-1.5 rounded-xl border-t border-white/80 shadow-[0_4px_0_#714f07,0_6px_14px_rgba(252,211,133,0.35),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_1px_0_#714f07] transition-all duration-150">{t.loginBtn}</button>
-              <button onClick={() => {setAuthForm({username:'', email:'', password:''}); setAuthError(''); setAuthMode('register'); setAuthModalOpen(true);}} className="hidden sm:block text-sm font-black bg-gradient-to-b from-[#3b1515] via-[#210909] to-[#110303] border-t border-x border-[#fcd385]/70 text-[#fcd385] px-5 py-1.5 rounded-xl shadow-[0_4px_0_#1a0303,0_6px_12px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.25)] hover:brightness-125 active:translate-y-[3px] active:shadow-[0_1px_0_#1a0303] transition-all duration-150">{t.signUpBtn}</button>
+              <button onClick={() => {setAuthForm({username:'', email:'', password:''}); setAuthError(''); setAuthMode('login'); setAuthModalOpen(true);}} className="a5d-btn a5d-blue text-xs sm:text-sm px-4 sm:px-5 py-1.5">{t.loginBtn}</button>
+              <button onClick={() => {setAuthForm({username:'', email:'', password:''}); setAuthError(''); setAuthMode('register'); setAuthModalOpen(true);}} className="hidden sm:inline-flex a5d-btn a5d-teal text-sm px-5 py-1.5">{t.signUpBtn}</button>
             </div>
           )}
         </div>
@@ -2831,8 +2833,8 @@ export default function SweetieWorldApp() {
 
       {/* --- MARQUEE BELOW HEADER (RIGHT TO LEFT) FOR EVERYONE --- */}
       {(siteConfig.marqueeEn || siteConfig.marqueeMm) && (
-        <div className="bg-gradient-to-r from-[#1a0101] via-[#2b0303] to-[#1a0101] text-[#fcd385] py-2 overflow-hidden border-b border-[#fcd385]/20 flex w-full">
-          <div className="animate-marquee-rtl text-xs font-bold font-sans w-full">
+        <div className="bg-gradient-to-r from-[#162433] via-[#1e3a5f] to-[#162433] text-[#e0f2fe] py-2 overflow-hidden border-b border-[#38bdf8]/30 flex w-full">
+          <div className="animate-marquee-rtl text-xs font-semibold w-full">
             {lang === 'en' ? siteConfig.marqueeEn : siteConfig.marqueeMm}
           </div>
         </div>
@@ -2840,55 +2842,55 @@ export default function SweetieWorldApp() {
 
       {/* --- RE-SIZED USER PROFILE SLIDE MENU --- */}
       {userMenuOpen && currentUser && (
-        <div className="fixed inset-0 z-[100] flex justify-end font-sans">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setUserMenuOpen(false)} />
-          <div className="relative w-72 max-w-[75%] bg-[#5c0909] h-full shadow-2xl flex flex-col animate-slide-in border-l border-[#fcd385]/30">
+        <div className="fixed inset-0 z-[100] flex justify-end">
+          <div className="absolute inset-0 bg-[#0f172a]/65 backdrop-blur-sm" onClick={() => setUserMenuOpen(false)} />
+          <div className="relative w-76 max-w-[82%] bg-[#f4f8fb] h-full shadow-2xl flex flex-col animate-slide-in border-l border-[#94aec9] text-[#132236]">
              
              {userMenuTab === 'menu' ? (
                <>
-                 <div className="flex justify-between items-center p-4 border-b border-[#fcd385]/20">
+                 <div className="admin-modal-hdr flex justify-between items-center p-4">
                     <div className="flex items-center gap-3">
-                       <div className="w-8 h-8 rounded-full border border-[#fcd385] flex items-center justify-center bg-black/30">
-                         <User className="w-4 h-4 text-[#fcd385]"/>
+                       <div className="w-9 h-9 rounded-full border border-[#7dd3fc] flex items-center justify-center bg-[#0284c7]/30">
+                         <User className="w-4 h-4 text-[#7dd3fc]"/>
                        </div>
                        <h3 className="text-base font-bold text-white uppercase tracking-wider">{currentUser.username}</h3>
                     </div>
-                    <button onClick={() => setUserMenuOpen(false)} className="text-white hover:text-[#fcd385] transition"><X className="w-5 h-5"/></button>
+                    <button onClick={() => setUserMenuOpen(false)} className="text-slate-300 hover:text-white transition"><X className="w-5 h-5"/></button>
                  </div>
-                 <div className="p-4 bg-black/20 border-b border-[#fcd385]/10">
-                    <p className="text-xs text-zinc-300 mb-1">{t.balance}</p>
-                    <p className="text-2xl font-black text-[#fcd385]">Ks. {currentUser.points}</p>
+                 <div className="p-4 bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] border-b border-[#f59e0b]">
+                    <p className="text-xs text-[#92400e] font-semibold mb-0.5">{t.balance}</p>
+                    <p className="text-2xl font-bold text-[#b45309]">{currentUser.points} {t.pts}</p>
                  </div>
                  <div className="flex-1 overflow-y-auto p-4 space-y-2 flex flex-col">
 
 		 {/* INBOX MENU (Admin Only) */}
                     {currentUser.role === 'admin' && (
-                      <button onClick={() => setUserMenuTab('messages')} className="w-full flex items-center justify-between p-3 bg-black/20 hover:bg-black/40 rounded-xl transition text-white font-bold text-sm">
+                      <button onClick={() => setUserMenuTab('messages')} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
                         <div className="flex items-center gap-3 relative"><MessageSquareIcon unreadCount={unreadNotiCount}/> {t.inbox}</div>
-                        <ChevronRight className="w-4 h-4 text-white/50"/>
+                        <ChevronRight className="w-4 h-4 text-[#64748b]"/>
                       </button>
                     )}
 
-                    <button onClick={() => {setChangePwdModalOpen(true); setUserMenuOpen(false);}} className="w-full flex items-center justify-between p-3 bg-black/20 hover:bg-black/40 rounded-xl transition text-white font-bold text-sm">
+                    <button onClick={() => {setChangePwdModalOpen(true); setUserMenuOpen(false);}} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
                       <div className="flex items-center gap-3"><Key className="w-4 h-4"/> {t.changePwd}</div>
-                      <ChevronRight className="w-4 h-4 text-white/50"/>
+                      <ChevronRight className="w-4 h-4 text-[#64748b]"/>
                     </button>
                     {/* NEW: Logout နှိပ်သည်နှင့် Background Sync များပြတ်တောက်သွားစေရန် window.location.reload() ကို အသုံးပြုထားသည် */}
                     <button onClick={async () => {
                   await auth.signOut(); // Firebase Auth မှ အပြည့်အဝ ထွက်မည်
                   localStorage.removeItem('jbsehunjaes_auth');
                   window.location.reload(); 
-                }} className="w-full flex items-center justify-between p-3 bg-black/20 hover:bg-black/40 rounded-xl transition text-white font-bold text-sm">
+                }} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
                       <div className="flex items-center gap-3"><LogOut className="w-4 h-4"/> {t.logout}</div>
-                      <ChevronRight className="w-4 h-4 text-white/50"/>
+                      <ChevronRight className="w-4 h-4 text-[#64748b]"/>
                     </button>
 
                     {/* Dynamic Contact Links inside Profile */}
-                    <div className="mt-auto pt-6 border-t border-[#fcd385]/10">
-                      <h4 className="text-xs font-bold text-[#fcd385] mb-3">{t.contactUs}</h4>
+                    <div className="mt-auto pt-5 border-t border-[#cbd5e1]">
+                      <h4 className="text-xs font-bold text-[#0f3d56] uppercase tracking-wider mb-3">{t.contactUs}</h4>
                       <div className="space-y-2">
                         {siteConfig.socialLinks?.map(link => (
-                           <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-2.5 bg-black/20 hover:bg-white/5 rounded-xl transition text-zinc-300 hover:text-white font-bold text-sm">
+                           <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 p-2.5 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
                              {link.logo ? <img src={link.logo} alt={link.platform} className="w-5 h-5 object-contain rounded-full" /> : getSocialIcon(link.platform)} 
                              {link.platform}
                            </a>
@@ -2899,11 +2901,11 @@ export default function SweetieWorldApp() {
                </>
              ) : (
                // INBOX TAB
-               <div className="flex flex-col h-full bg-[#161616]">
-                  <div className="flex items-center justify-between p-4 border-b border-zinc-800 bg-[#1a1a1a]">
+               <div className="flex flex-col h-full bg-[#f4f8fb]">
+                  <div className="admin-modal-hdr flex items-center justify-between p-4">
                     <div className="flex items-center gap-3">
-                      <button onClick={() => setUserMenuTab('menu')} className="p-1 rounded text-zinc-400 hover:text-white transition bg-black/50"><ChevronLeft className="w-5 h-5"/></button>
-                      <h3 className="font-bold text-[#fcd385] flex items-center gap-2"><Mail className="w-4 h-4"/> {t.inbox}</h3>
+                      <button onClick={() => setUserMenuTab('menu')} className="p-1.5 rounded-lg text-slate-200 hover:text-white transition bg-white/10"><ChevronLeft className="w-5 h-5"/></button>
+                      <h3 className="font-bold text-white flex items-center gap-2 text-sm"><Mail className="w-4 h-4 text-[#38bdf8]"/> {t.inbox}</h3>
                     </div>
                     {myNotis.length > 0 && <button onClick={() => setNotifications(notifications.map(n => {
   const isMine = n.targetUser === 'all' || n.targetUser === currentUser?.username || (currentUser?.role === 'admin' && n.targetUser === 'admin');
@@ -2913,19 +2915,19 @@ export default function SweetieWorldApp() {
     return currentReadBy.includes(currentUser.username) ? n : { ...n, readBy: [...currentReadBy, currentUser.username] };
   }
   return { ...n, isRead: true };
-}))} className="text-[10px] text-zinc-400 hover:text-white transition">{t.markAllRead}</button>}
+}))} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>}
                   </div>
                   <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
-                     {myNotis.length === 0 ? <p className="text-zinc-500 text-xs text-center py-6">{t.noNoti}</p> : myNotis.map(n => {
+                     {myNotis.length === 0 ? <p className="text-[#64748b] text-xs text-center py-6">{t.noNoti}</p> : myNotis.map(n => {
                        const isActuallyRead = n.targetUser === 'all' ? (n.readBy && currentUser && n.readBy.includes(currentUser.username)) : n.isRead;
                        return (
-                       <div key={n.id} className={`p-4 rounded-xl border flex flex-col gap-2 shadow-inner transition ${isActuallyRead ? 'bg-[#1f1f1f] border-zinc-800' : 'bg-[#2b0303] border-[#fcd385]/30'}`} onClick={() => { if(!isActuallyRead) handleNotiClick(n) }}>
+                       <div key={n.id} className={`p-3.5 rounded-xl border flex flex-col gap-2 shadow-sm transition cursor-pointer ${isActuallyRead ? 'bg-white border-[#d5e1ee]' : 'bg-[#eef7ff] border-[#7dd3fc] border-l-4 border-l-[#0284c7]'}`} onClick={() => { if(!isActuallyRead) handleNotiClick(n) }}>
                           <div className="flex justify-between items-start gap-2">
-                             <p className={`text-xs ${isActuallyRead ? 'text-zinc-300' : 'text-white font-bold'}`}>{n.message}</p>
-                             {!isActuallyRead && <span className="w-2 h-2 rounded-full bg-[#fcd385] shrink-0 mt-1"></span>}
+                             <p className={`text-xs ${isActuallyRead ? 'text-[#334155]' : 'text-[#0f2942] font-bold'}`}>{n.message}</p>
+                             {!isActuallyRead && <span className="w-2 h-2 rounded-full bg-[#0284c7] shrink-0 mt-1"></span>}
                           </div>
-                          {n.detail && <p className="text-[11px] text-zinc-400 bg-black/40 p-2 rounded-lg border border-zinc-800/50 leading-relaxed font-bold tracking-wide italic">{n.detail}</p>}
-                          <p className="text-[9px] text-zinc-500 mt-1">{formatDateTime(n.date)}</p>
+                          {n.detail && <p className="text-[11px] text-[#334e68] bg-[#f4f8fc] p-2 rounded-lg border border-[#d5e1ee] leading-relaxed">{n.detail}</p>}
+                          <p className="text-[10px] text-[#64748b] mt-0.5">{formatDateTime(n.date)}</p>
                        </div>
                        );
                      })}
@@ -2937,10 +2939,10 @@ export default function SweetieWorldApp() {
       )}
 
       {/* --- MOBILE SEARCH BAR --- */}
-      <div className="sm:hidden px-4 pt-4 font-sans">
+      <div className="sm:hidden px-4 pt-4">
         <div className="relative w-full">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input type="text" placeholder={t.searchPlaceholder} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-[#1f1f1f] border border-zinc-800 rounded-lg pl-9 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#fcd385]" />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+          <input type="text" placeholder={t.searchPlaceholder} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="admin-5d-input w-full pl-9 pr-4 py-2.5 text-sm shadow-sm" />
         </div>
       </div>
 
@@ -5381,25 +5383,25 @@ export default function SweetieWorldApp() {
 
       ) : activeTab === 'promo' ? (
         <main className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in pb-10">
-          <h2 className="text-2xl font-bold text-[#fcd385] mb-6 flex items-center gap-2"><Gift className="w-6 h-6"/> {t.promotions}</h2>
+          <h2 className="text-2xl font-bold text-[#0f2942] border-l-4 border-[#a855f7] pl-3 mb-6 flex items-center gap-2"><Gift className="w-6 h-6 text-[#9333ea]"/> {t.promotions}</h2>
           <div className="space-y-4">
             {promotions.map(p => (
-              <div key={p.id} className="bg-gradient-to-r from-[#2b0303] to-[#1a1a1a] p-6 rounded-2xl border border-[#fcd385]/20 shadow-lg font-sans overflow-hidden">
-                {p.image && <img src={p.image} alt="Promotion" className="w-full h-auto max-h-64 object-cover rounded-xl mb-4 border border-zinc-800" />}
-                <h3 className="text-lg font-black text-white mb-2">{lang === 'en' ? (p.title_en || p.title_mm) : (p.title_mm || p.title_en)}</h3>
-                <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">{lang === 'en' ? (p.body_en || p.body_mm) : (p.body_mm || p.body_en)}</p>
+              <div key={p.id} className="admin-5d-card p-6 border-l-4 border-l-[#a855f7] overflow-hidden">
+                {p.image && <img src={p.image} alt="Promotion" className="w-full h-auto max-h-72 object-cover rounded-xl mb-4 border border-[#c5d6e8]" />}
+                <h3 className="text-lg font-bold text-[#0f2942] mb-2">{lang === 'en' ? (p.title_en || p.title_mm) : (p.title_mm || p.title_en)}</h3>
+                <p className="text-sm text-[#334155] leading-relaxed whitespace-pre-wrap">{lang === 'en' ? (p.body_en || p.body_mm) : (p.body_mm || p.body_en)}</p>
               </div>
             ))}
           </div>
         </main>
       ) : activeTab === 'faq' ? (
         <main className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in pb-10">
-          <h2 className="text-2xl font-bold text-[#fcd385] mb-6 flex items-center gap-2"><HelpCircle className="w-6 h-6"/> {t.faq}</h2>
-          <div className="space-y-4 font-sans">
+          <h2 className="text-2xl font-bold text-[#0f2942] border-l-4 border-[#0284c7] pl-3 mb-6 flex items-center gap-2"><HelpCircle className="w-6 h-6 text-[#0284c7]"/> {t.faq}</h2>
+          <div className="space-y-4">
             {faqs.map(f => (
-              <div key={f.id} className="bg-[#1f1f1f] p-5 rounded-xl border border-zinc-800">
-                <h3 className="text-base font-bold text-[#fcd385] mb-2">Q: {lang === 'en' ? (f.title_en || f.title_mm) : (f.title_mm || f.title_en)}</h3>
-                <p className="text-sm text-zinc-400 whitespace-pre-wrap">A: {lang === 'en' ? (f.body_en || f.body_mm) : (f.body_mm || f.body_en)}</p>
+              <div key={f.id} className="admin-5d-card p-5 border-l-4 border-l-[#0284c7]">
+                <h3 className="text-base font-bold text-[#0f3d56] mb-2">Q: {lang === 'en' ? (f.title_en || f.title_mm) : (f.title_mm || f.title_en)}</h3>
+                <p className="text-sm text-[#334155] leading-relaxed whitespace-pre-wrap">A: {lang === 'en' ? (f.body_en || f.body_mm) : (f.body_mm || f.body_en)}</p>
               </div>
             ))}
           </div>
@@ -5413,32 +5415,20 @@ export default function SweetieWorldApp() {
               
               {/* 1. Latest Releases ခလုတ် (ပထမဆုံး နေရာ) */}
               <button onClick={() => { setActiveCategory('Latest Releases'); setSearchQuery(''); setUiPage(1); }}
-                className={`whitespace-nowrap px-4 py-2 rounded-xl text-xs font-black tracking-wide transition-all duration-150 border-t border-x active:translate-y-[3px] ${
-                  activeCategory === 'Latest Releases'
-                    ? 'bg-gradient-to-b from-[#7f1d1d] via-[#4a1010] to-[#260606] text-[#fcd385] border-[#fcd385]/80 shadow-[0_4px_0_#1a0303,0_6px_14px_rgba(252,211,133,0.28),inset_0_1px_1px_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#1a0303]'
-                    : 'bg-gradient-to-b from-[#2b2b2e] via-[#1c1c1f] to-[#121214] text-zinc-300 border-zinc-600/40 hover:text-white hover:border-zinc-500/70 shadow-[0_4px_0_#09090b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.16)] active:shadow-[0_1px_0_#09090b]'
-                }`}>
+                className={`a5d-pill whitespace-nowrap px-4 py-2 text-xs tracking-wide ${activeCategory === 'Latest Releases' ? 'active' : ''}`}>
                 {t.latestReleases}
               </button>
 
               {/* 2. Categories 5D ပုံကတ်များ ခလုတ် (ဒုတိယ နေရာ) */}
               <button onClick={() => { setActiveCategory('Categories'); setSearchQuery(''); setUiPage(1); }}
-                className={`whitespace-nowrap px-4 py-2 rounded-xl text-xs font-black tracking-wide transition-all duration-150 border-t border-x active:translate-y-[3px] ${
-                  activeCategory === 'Categories'
-                    ? 'bg-gradient-to-b from-[#7f1d1d] via-[#4a1010] to-[#260606] text-[#fcd385] border-[#fcd385]/80 shadow-[0_4px_0_#1a0303,0_6px_14px_rgba(252,211,133,0.28),inset_0_1px_1px_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#1a0303]'
-                    : 'bg-gradient-to-b from-[#2b2b2e] via-[#1c1c1f] to-[#121214] text-zinc-300 border-zinc-600/40 hover:text-white hover:border-zinc-500/70 shadow-[0_4px_0_#09090b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.16)] active:shadow-[0_1px_0_#09090b]'
-                }`}>
+                className={`a5d-pill whitespace-nowrap px-4 py-2 text-xs tracking-wide ${activeCategory === 'Categories' ? 'active' : ''}`}>
                 {t.categoriesTab}
               </button>
 
               {/* ကျန်တဲ့ Category အခြားခလုတ်များ */}
               {categories.filter(c => c !== 'All').map((cat) => (
                 <button key={cat} onClick={() => { setActiveCategory(cat); setUiPage(1); }}
-                  className={`whitespace-nowrap px-4 py-2 rounded-xl text-xs font-black tracking-wide transition-all duration-150 border-t border-x active:translate-y-[3px] ${
-                    activeCategory === cat
-                      ? 'bg-gradient-to-b from-[#7f1d1d] via-[#4a1010] to-[#260606] text-[#fcd385] border-[#fcd385]/80 shadow-[0_4px_0_#1a0303,0_6px_14px_rgba(252,211,133,0.28),inset_0_1px_1px_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#1a0303]'
-                      : 'bg-gradient-to-b from-[#2b2b2e] via-[#1c1c1f] to-[#121214] text-zinc-300 border-zinc-600/40 hover:text-white hover:border-zinc-500/70 shadow-[0_4px_0_#09090b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.16)] active:shadow-[0_1px_0_#09090b]'
-                  }`}>
+                  className={`a5d-pill whitespace-nowrap px-4 py-2 text-xs tracking-wide ${activeCategory === cat ? 'active' : ''}`}>
                   {cat}
                 </button>
               ))}
@@ -5451,7 +5441,7 @@ export default function SweetieWorldApp() {
               /* 5D CATEGORY CARDS GRID (0 Firebase Reads) */
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 lg:gap-5">
                 {categories.filter(c => c !== 'All').length === 0 ? (
-                  <div className="col-span-full py-16 text-center text-zinc-500 text-sm font-bold bg-[#1a1a1a] rounded-xl border border-zinc-800">
+                  <div className="col-span-full py-16 text-center text-[#64748b] text-sm font-semibold admin-5d-card">
                     No categories available.
                   </div>
                 ) : (
@@ -5465,32 +5455,29 @@ export default function SweetieWorldApp() {
                           setUiPage(1);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="bg-gradient-to-b from-[#291a1a] via-[#1a1313] to-[#0f0a0a] border-t border-x border-[#fcd385]/25 rounded-2xl overflow-hidden cursor-pointer group hover:-translate-y-1.5 hover:border-[#fcd385]/75 shadow-[0_8px_0_#080505,0_14px_24px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.2)] hover:shadow-[0_12px_0_#1a0909,0_20px_35px_rgba(252,211,133,0.22),inset_0_1px_2px_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#080505,inset_0_2px_6px_rgba(0,0,0,0.8)] transition-all duration-200 flex flex-col"
+                        className="bg-white border border-[#b7c9dc] rounded-2xl overflow-hidden cursor-pointer group hover:border-[#0284c7] shadow-[0_5px_0_#b2c6da,0_10px_22px_rgba(15,23,42,0.1)] transition-all duration-200 flex flex-col"
                       >
-                        <div className="m-1.5 aspect-[3/4] md:aspect-[4/5] relative overflow-hidden bg-gradient-to-br from-[#3e1717] via-[#1a0808] to-black rounded-xl border border-white/10 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] flex items-center justify-center">
+                        <div className="m-2 aspect-[3/4] relative overflow-hidden bg-gradient-to-br from-[#e0f2fe] via-[#edf4fb] to-[#dbeafe] rounded-xl border border-[#c5d6e8] flex items-center justify-center">
                           {catImg ? (
-                            <img src={catImg} alt={cat} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                            <img src={catImg} alt={cat} className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300" />
                           ) : (
                             <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-                              <ListVideo className="w-10 h-10 text-[#fcd385]/60 group-hover:text-[#fcd385] transition-colors" />
-                              <span className="text-xs font-black text-[#fcd385]/80 uppercase tracking-wider">{cat}</span>
+                              <ListVideo className="w-10 h-10 text-[#0284c7]" />
+                              <span className="text-xs font-bold text-[#0f3d56] uppercase tracking-wider">{cat}</span>
                             </div>
                           )}
-                          {/* 5D မှန်သားအလင်းပြန်အလွှာ */}
-                          <div className="absolute inset-0 bg-gradient-to-br from-white/15 via-transparent to-black/60 pointer-events-none"></div>
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent pointer-events-none"></div>
-                          {/* 5D ဖောင်းကြွ ဝင်ကြည့်ရန် ခလုတ် */}
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/55 via-transparent to-transparent pointer-events-none"></div>
                           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                            <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] border-t border-white/80 flex items-center justify-center shadow-[0_5px_0_#714f07,0_10px_25px_rgba(252,211,133,0.6),inset_0_2px_3px_rgba(255,255,255,0.9)] scale-90 group-hover:scale-100 transition-transform">
-                              <ChevronRight className="w-6 h-6 text-[#3e1717]" />
+                            <div className="w-12 h-12 rounded-full a5d-blue flex items-center justify-center">
+                              <ChevronRight className="w-6 h-6 text-white" />
                             </div>
                           </div>
                         </div>
-                        <div className="px-3 pb-3 pt-1.5 flex-1 flex flex-col items-center justify-center text-center">
-                          <h3 className="text-sm font-black text-white line-clamp-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] group-hover:text-[#fcd385] transition-colors">
+                        <div className="px-3 pb-3.5 pt-1 flex-1 flex flex-col items-center justify-center text-center">
+                          <h3 className="text-sm font-bold text-[#0f2942] line-clamp-1 group-hover:text-[#0284c7] transition-colors">
                             {cat}
                           </h3>
-                          <p className="text-[10px] text-[#fcd385]/70 mt-1 uppercase tracking-wider font-bold">
+                          <p className="text-[11px] text-[#0369a1] mt-1 font-semibold">
                             {lang === 'en' ? 'Tap to explore' : 'ဝင်ရောက်ကြည့်ရှုရန်'}
                           </p>
                         </div>
@@ -5508,7 +5495,7 @@ export default function SweetieWorldApp() {
                     
                     if (loadingMore && paginatedGridShows.length === 0) {
                       return (
-                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-[#fcd385] bg-[#1a1a1a] rounded-xl border border-zinc-800 gap-3">
+                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-[#0284c7] admin-5d-card gap-3">
                           <RefreshCw className="w-6 h-6 animate-spin" />
                           <span className="text-xs font-bold tracking-wider">Loading...</span>
                         </div>
@@ -5516,26 +5503,24 @@ export default function SweetieWorldApp() {
                     }
 
                     if (paginatedGridShows.length === 0) {
-                      return <div className="col-span-full py-16 text-center text-zinc-500 text-sm font-bold bg-[#1a1a1a] rounded-xl border border-zinc-800">No shows found in this category.</div>;
+                      return <div className="col-span-full py-16 text-center text-[#64748b] text-sm font-semibold admin-5d-card">No shows found in this category.</div>;
                     }
 
                     return paginatedGridShows.map(item => (
-                      <div key={item.id} onClick={() => handleSelectShow(item)} className="bg-gradient-to-b from-[#291a1a] via-[#1a1313] to-[#0f0a0a] border-t border-x border-[#fcd385]/25 rounded-2xl overflow-hidden cursor-pointer group hover:-translate-y-1.5 hover:border-[#fcd385]/75 shadow-[0_8px_0_#080505,0_14px_24px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.2)] hover:shadow-[0_12px_0_#1a0909,0_20px_35px_rgba(252,211,133,0.22),inset_0_1px_2px_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#080505,inset_0_2px_6px_rgba(0,0,0,0.8)] transition-all duration-200 flex flex-col">
-                        <div className="m-1.5 aspect-[3/4] md:aspect-[4/5] relative overflow-hidden bg-black rounded-xl border border-white/10 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)]">
-                          <img src={item.image} alt={item.title_en} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                          {/* 5D မှန်သားအလင်းပြန်အလွှာ */}
-                          <div className="absolute inset-0 bg-gradient-to-br from-white/15 via-transparent to-black/60 pointer-events-none"></div>
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent opacity-100 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity pointer-events-none"></div>
-                          {/* 5D ဖောင်းကြွ Play ခလုတ် */}
+                      <div key={item.id} onClick={() => handleSelectShow(item)} className="bg-white border border-[#b7c9dc] rounded-2xl overflow-hidden cursor-pointer group hover:border-[#0284c7] shadow-[0_5px_0_#b2c6da,0_10px_22px_rgba(15,23,42,0.1)] transition-all duration-200 flex flex-col">
+                        <div className="m-2 aspect-[3/4] relative overflow-hidden bg-[#dce7f3] rounded-xl border border-[#c5d6e8]">
+                          <img src={item.image} alt={item.title_en} className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/55 via-transparent to-transparent opacity-80 sm:opacity-50 sm:group-hover:opacity-80 transition-opacity pointer-events-none"></div>
                           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                            <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] border-t border-white/80 flex items-center justify-center shadow-[0_5px_0_#714f07,0_10px_25px_rgba(252,211,133,0.6),inset_0_2px_3px_rgba(255,255,255,0.9)] scale-90 group-hover:scale-100 transition-transform"><Play className="w-5 h-5 text-[#3e1717] ml-1 fill-[#3e1717]" /></div>
+                            <div className="w-12 h-12 rounded-full a5d-blue flex items-center justify-center"><Play className="w-5 h-5 text-white ml-0.5 fill-white" /></div>
                           </div>
-                          {/* 5D ဖောင်းကြွ EP တံဆိပ် */}
-                          <div className="absolute top-2 left-2 bg-gradient-to-b from-[#7f1d1d] via-[#450a0a] to-[#1a0303] border-t border-[#fcd385]/70 border-x border-[#fcd385]/30 text-[#fcd385] text-[10px] sm:text-xs font-black px-2.5 py-0.5 rounded-lg shadow-[0_3px_0_#090202,0_5px_10px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.3)]">{item.totalEpisodes} EP</div>
+                          <div className="absolute top-2 left-2 bg-[#0f2942]/90 border border-white/30 text-white text-[10px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-lg shadow">{item.totalEpisodes} EP</div>
                         </div>
-                        <div className="px-3 pb-3 pt-1.5 flex-1 flex flex-col justify-between">
-                          <h3 className="text-sm font-bold text-white line-clamp-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] group-hover:text-[#fcd385] transition-colors">{lang === 'en' ? (item.title_en || item.title_mm) : (item.title_mm || item.title_en)}</h3>
-                          <p className="text-[10px] text-zinc-400 mt-1 uppercase tracking-wider font-semibold">{item.category}</p>
+                        <div className="px-3 pb-3.5 pt-1 flex-1 flex flex-col justify-between">
+                          <h3 className="text-sm font-bold text-[#0f2942] line-clamp-2 leading-snug group-hover:text-[#0284c7] transition-colors">{lang === 'en' ? (item.title_en || item.title_mm) : (item.title_mm || item.title_en)}</h3>
+                          <div className="mt-2">
+                            <span className="inline-block text-[10.5px] bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] px-2 py-0.5 rounded-full font-semibold">{item.category}</span>
+                          </div>
                         </div>
                       </div>
                     ));
@@ -5548,7 +5533,7 @@ export default function SweetieWorldApp() {
                     <button 
                       onClick={() => setUiPage(prev => Math.max(1, prev - 1))}
                       disabled={uiPage === 1}
-                      className="px-3.5 py-2 sm:px-5 bg-gradient-to-b from-[#2b2b2e] via-[#1c1c1f] to-[#121214] text-zinc-300 border-t border-x border-zinc-600/40 rounded-xl shadow-[0_4px_0_#09090b,0_6px_12px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.18)] hover:text-white hover:border-zinc-500/70 active:translate-y-[3px] active:shadow-[0_1px_0_#09090b,inset_0_2px_5px_rgba(0,0,0,0.8)] disabled:opacity-35 disabled:cursor-not-allowed disabled:active:translate-y-0 disabled:active:shadow-[0_4px_0_#09090b] transition-all duration-150"
+                      className="a5d-btn a5d-slate px-4 py-2 text-xs sm:text-sm"
                     >
                       {lang === 'en' ? 'Previous' : 'ယခင်'}
                     </button>
@@ -5557,11 +5542,7 @@ export default function SweetieWorldApp() {
                       <button 
                         key={num} 
                         onClick={() => setUiPage(num)}
-                        className={`min-w-[36px] h-9 sm:min-w-[42px] sm:h-10 flex items-center justify-center rounded-xl border-t border-x transition-all duration-150 active:translate-y-[3px] ${
-                          uiPage === num
-                            ? 'bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] border-white/80 shadow-[0_4px_0_#714f07,0_6px_14px_rgba(252,211,133,0.4),inset_0_1px_2px_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)]'
-                            : 'bg-gradient-to-b from-[#2b2b2e] via-[#1c1c1f] to-[#121214] text-zinc-300 border-zinc-600/40 hover:text-white hover:border-zinc-500/70 shadow-[0_4px_0_#09090b,0_6px_12px_rgba(0,0,0,0.65),inset_0_1px_1px_rgba(255,255,255,0.16)] active:shadow-[0_1px_0_#09090b,inset_0_2px_5px_rgba(0,0,0,0.8)]'
-                        }`}
+                        className={`a5d-pill min-w-[38px] h-9 sm:min-w-[42px] sm:h-10 flex items-center justify-center text-xs sm:text-sm ${uiPage === num ? 'active' : ''}`}
                       >
                         {num}
                       </button>
@@ -5578,9 +5559,9 @@ export default function SweetieWorldApp() {
                          }
                       }}
                       disabled={loadingMore || (uiPage === Math.ceil(filteredShows.length / itemsPerPage) && !hasMore)}
-                      className="px-3.5 py-2 sm:px-5 bg-gradient-to-b from-[#7f1d1d] via-[#4a1010] to-[#260606] text-[#fcd385] border-t border-x border-[#fcd385]/70 rounded-xl shadow-[0_4px_0_#1a0303,0_6px_14px_rgba(252,211,133,0.25),inset_0_1px_1px_rgba(255,255,255,0.3)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_1px_0_#1a0303,inset_0_2px_5px_rgba(0,0,0,0.8)] disabled:opacity-35 disabled:cursor-not-allowed disabled:active:translate-y-0 disabled:active:shadow-[0_4px_0_#1a0303] transition-all duration-150 flex items-center gap-1.5"
+                      className="a5d-btn a5d-blue px-4 py-2 text-xs sm:text-sm"
                     >
-                      {loadingMore ? <RefreshCw className="w-4 h-4 animate-spin text-[#fcd385]" /> : (lang === 'en' ? 'Next page' : 'နောက်သို့')}
+                      {loadingMore ? <RefreshCw className="w-4 h-4 animate-spin text-white" /> : (lang === 'en' ? 'Next page' : 'နောက်သို့')}
                     </button>
                   </div>
                 )}
@@ -5599,22 +5580,19 @@ export default function SweetieWorldApp() {
               <button
                 onClick={() => setShowAppFloat(false)}
                 title="Close"
-                className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-black/85 border border-white/25 text-zinc-300 hover:text-white flex items-center justify-center shadow-lg transition"
+                className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-[#1b2a3a] border border-white/40 text-white hover:bg-[#0f2942] flex items-center justify-center shadow-md transition"
               >
                 <X className="w-3 h-3" />
               </button>
 
               <button
                 onClick={handleInstallAppClick}
-                className="w-[82px] py-2.5 px-1.5 rounded-2xl bg-[#1c2333]/75 backdrop-blur-md border border-white/20 shadow-[0_8px_20px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.25)] hover:border-[#fcd385]/60 active:translate-y-[2px] transition-all flex flex-col items-center justify-center gap-1.5"
+                className="w-[84px] py-2.5 px-2 rounded-2xl bg-white/95 backdrop-blur-md border border-[#93c5fd] shadow-[0_8px_22px_rgba(15,23,42,0.22)] hover:border-[#0284c7] transition-all flex flex-col items-center justify-center gap-1.5"
               >
-                {/* 5D Mini Phone & Logo Icon */}
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#fcd385] via-[#d4af37] to-[#7f1d1d] p-[2px] shadow-[0_4px_10px_rgba(252,211,133,0.35)]">
-                  <div className="w-full h-full rounded-[10px] bg-gradient-to-b from-[#3e1717] to-[#160505] flex items-center justify-center">
-                    <Download className="w-5 h-5 text-[#fcd385]" />
-                  </div>
+                <div className="w-10 h-10 rounded-xl a5d-blue flex items-center justify-center">
+                  <Download className="w-5 h-5 text-white" />
                 </div>
-                <span className="w-full text-center text-[10px] font-black text-white py-1 px-1.5 rounded-full bg-gradient-to-r from-[#d97706] via-[#b91c1c] to-[#7f1d1d] shadow-[0_2px_8px_rgba(220,38,38,0.5)] leading-none">
+                <span className="w-full text-center text-[10px] font-bold text-white py-1 px-1.5 rounded-full bg-gradient-to-r from-[#0284c7] to-[#0d9488] leading-none">
                   {lang === 'en' ? 'Get App' : 'App ယူရန်'}
                 </span>
               </button>
@@ -5625,31 +5603,26 @@ export default function SweetieWorldApp() {
 
       {/* --- APP INSTALL GUIDE MODAL (For iPhone Safari / In-App Browsers) --- */}
       {installGuideModalOpen && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-            <button
-              onClick={() => setInstallGuideModalOpen(false)}
-              className="absolute top-4 right-4 text-zinc-400 hover:text-white"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="w-14 h-14 rounded-2xl bg-[#fcd385]/10 border border-[#fcd385]/30 flex items-center justify-center mx-auto mb-4">
-              <Download className="w-7 h-7 text-[#fcd385]" />
+        <div className="admin-modal-5d fixed inset-0 z-[250] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Download className="w-5 h-5 text-[#38bdf8]" />
+                {lang === 'en' ? 'Install App on Phone' : 'ဖုန်းတွင် App အဖြစ်ထည့်သွင်းနည်း'}
+              </h3>
+              <button onClick={() => setInstallGuideModalOpen(false)} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
-            <h3 className="text-lg font-black text-[#fcd385] text-center mb-3">
-              {lang === 'en' ? 'Install App on Phone' : 'ဖုန်းတွင် App အဖြစ်ထည့်သွင်းနည်း'}
-            </h3>
-            <div className="space-y-3 text-xs text-zinc-300 bg-black/40 p-4 rounded-xl border border-zinc-800 leading-relaxed">
-              <div>
-                <p className="font-bold text-white mb-1">Android (Chrome):</p>
+            <div className="p-5 bg-white space-y-3 text-xs text-[#334155] leading-relaxed">
+              <div className="bg-[#f4f8fc] p-3.5 rounded-xl border border-[#c5d6e8]">
+                <p className="font-bold text-[#0f2942] mb-1">Android (Chrome):</p>
                 <p>
                   {lang === 'en'
                     ? 'Tap the (⋮) menu at top-right → Tap "Install app" or "Add to Home screen".'
                     : 'Chrome ညာဘက်အပေါ်ထောင့် (⋮) ကိုနှိပ်ပြီး "Install app" သို့မဟုတ် "Add to Home screen" ကိုနှိပ်ပါ။'}
                 </p>
               </div>
-              <div className="border-t border-zinc-800 pt-3">
-                <p className="font-bold text-white mb-1">iPhone / iPad (Safari):</p>
+              <div className="bg-[#f4f8fc] p-3.5 rounded-xl border border-[#c5d6e8]">
+                <p className="font-bold text-[#0f2942] mb-1">iPhone / iPad (Safari):</p>
                 <p>
                   {lang === 'en'
                     ? 'Open in Safari → Tap the Share icon at the bottom → Tap "Add to Home Screen".'
@@ -5657,12 +5630,9 @@ export default function SweetieWorldApp() {
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setInstallGuideModalOpen(false)}
-              className="w-full mt-5 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#714f07] active:translate-y-[3px] transition-all"
-            >
-              OK
-            </button>
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8]">
+              <button onClick={() => setInstallGuideModalOpen(false)} className="a5d-btn a5d-blue w-full py-2.5 text-sm">OK</button>
+            </div>
           </div>
         </div>
       )}
@@ -5671,15 +5641,15 @@ export default function SweetieWorldApp() {
       <div className="fixed bottom-6 right-6 z-[150] font-sans flex flex-col items-end">
          {/* Popup Menu */}
          {contactFabOpen && (
-            <div className="mb-4 bg-[#1a1a1a] border border-[#fcd385]/30 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col w-56 animate-fade-in origin-bottom-right">
-               <div className="bg-gradient-to-r from-[#2b0303] to-[#1a0101] p-4 border-b border-[#fcd385]/20 flex justify-between items-center">
-                 <h4 className="text-[#fcd385] text-sm font-black tracking-wider">{t.contactUs}</h4>
-                 <button onClick={() => setContactFabOpen(false)} className="text-zinc-400 hover:text-white"><X className="w-4 h-4"/></button>
+            <div className="admin-modal-shell mb-4 flex flex-col w-60 animate-fade-in origin-bottom-right">
+               <div className="admin-modal-hdr px-4 py-3 flex justify-between items-center">
+                 <h4 className="text-white text-sm font-bold tracking-wider">{t.contactUs}</h4>
+                 <button onClick={() => setContactFabOpen(false)} className="text-slate-300 hover:text-white"><X className="w-4 h-4"/></button>
                </div>
-               <div className="p-2 space-y-1">
-                 {siteConfig.socialLinks?.length === 0 ? <p className="text-xs text-zinc-500 p-2 text-center">No links available</p> : siteConfig.socialLinks?.map(link => (
-                    <a key={link.id} href={link.url} target="_blank" rel="noreferrer" onClick={() => setContactFabOpen(false)} className="flex items-center gap-3 p-3 bg-black/20 hover:bg-[#fcd385]/10 rounded-xl transition text-zinc-300 hover:text-[#fcd385] font-bold text-sm">
-                      {link.logo ? <img src={link.logo} alt={link.platform} className="w-6 h-6 object-contain rounded-full bg-white/10 p-0.5" /> : getSocialIcon(link.platform)} 
+               <div className="p-2.5 space-y-1.5 bg-white">
+                 {siteConfig.socialLinks?.length === 0 ? <p className="text-xs text-[#64748b] p-2 text-center">No links available</p> : siteConfig.socialLinks?.map(link => (
+                    <a key={link.id} href={link.url} target="_blank" rel="noreferrer" onClick={() => setContactFabOpen(false)} className="flex items-center gap-3 p-2.5 bg-[#f4f8fc] hover:bg-[#e0f2fe] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm">
+                      {link.logo ? <img src={link.logo} alt={link.platform} className="w-6 h-6 object-contain rounded-full bg-white p-0.5 border border-[#cbd5e1]" /> : getSocialIcon(link.platform)} 
                       {link.platform}
                     </a>
                  ))}
@@ -5689,7 +5659,7 @@ export default function SweetieWorldApp() {
          {/* Main Button */}
          <button 
            onClick={() => setContactFabOpen(!contactFabOpen)}
-           className={`w-14 h-14 rounded-full flex items-center justify-center shadow-[0_4px_20px_rgba(252,211,133,0.4)] transition-all duration-300 ${contactFabOpen ? 'bg-zinc-800 text-white hover:bg-zinc-700 scale-90' : 'bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] hover:scale-110'}`}
+           className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-200 ${contactFabOpen ? 'a5d-btn a5d-slate' : 'a5d-btn a5d-teal'}`}
          >
            {contactFabOpen ? <X className="w-6 h-6" /> : <MessageCircle className="w-7 h-7" />}
          </button>
@@ -5699,8 +5669,8 @@ export default function SweetieWorldApp() {
 
       {/* Video Player Modal (Fixed for Viewing Uploaded Video & VIP Implementation) */}
       {selectedShow && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-           <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden">
+        <div className="admin-modal-5d fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0f172a]/75 backdrop-blur-md">
+           <div className="admin-modal-shell w-full max-w-3xl max-h-[90vh] flex flex-col relative">
               
               
               {/* Copy Link & Close Buttons (z-[100] အတိုင်းထားမည်၊ အမြဲနှိပ်၍ရမည်) */}
@@ -5708,40 +5678,34 @@ export default function SweetieWorldApp() {
                  <button onClick={() => {
                     const directLink = `${window.location.origin}${window.location.pathname}?show=${selectedShow.id}`;
                     handleCopy(directLink);
-                 }} className="text-white hover:text-white bg-black/60 hover:bg-black p-2 rounded-full transition backdrop-blur-md shadow-lg border border-white/10" title="Copy Direct Link">
+                 }} className="a5d-btn a5d-blue p-2 rounded-full" title="Copy Direct Link">
                     <Link2 className="w-5 h-5"/>
                  </button>
                  <button onClick={() => {
                     setSelectedShow(null);
                     window.history.replaceState({}, document.title, window.location.pathname);
-                 }} className="text-white hover:text-red-400 bg-black/60 hover:bg-black p-2 rounded-full transition backdrop-blur-md shadow-lg border border-white/10"><X className="w-5 h-5"/></button>
+                 }} className="a5d-btn a5d-slate p-2 rounded-full"><X className="w-5 h-5"/></button>
               </div>
 
               {/* ပုံအပြည့် / ဘောင်အပြည့်ပြမည့် နေရာ (Full Bleed Poster Style) */}
-              <div className="h-[350px] sm:h-[450px] relative shrink-0 bg-black rounded-t-2xl overflow-hidden">
-                 
-                 {/* object-top သုံးထားသဖြင့် 3:4 ပုံဖြစ်နေပါစေ ခေါင်းလုံးဝမပြတ်ဘဲ ဘောင်အပြည့်လှလှပပ ဝင်ပါမည် */}
+              <div className="h-[350px] sm:h-[450px] relative shrink-0 bg-[#121d29] rounded-t-2xl overflow-hidden">
                  <img src={selectedShow.image} alt="cover" className="absolute inset-0 w-full h-full object-cover object-top" />
-                 
-                 {/* စာသားတွေ ထင်းနေအောင် အောက်ဘက်ကနေ အမည်းရောင် Gradient တင်ပေးခြင်း (ပုံကို မကွယ်စေပါ) */}
-                 <div className="absolute inset-0 bg-gradient-to-t from-[#161616] via-[#161616]/50 to-transparent z-10"></div>
-                 
-                 {/* ဇာတ်ကား ခေါင်းစဉ် နှင့် အချက်အလက်များ */}
+                 <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-[#0f172a]/55 to-transparent z-10"></div>
                  <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 z-20">
-                   <h2 className="text-2xl sm:text-3xl font-black text-white drop-shadow-xl line-clamp-2 leading-tight">
+                   <h2 className="text-2xl sm:text-3xl font-bold text-white drop-shadow-xl line-clamp-2 leading-tight">
                      {lang === 'en' ? (selectedShow.title_en || selectedShow.title_mm) : (selectedShow.title_mm || selectedShow.title_en)}
                    </h2>
-                   <p className="text-sm text-[#fcd385] font-bold mt-2 drop-shadow-md">
+                   <p className="text-sm text-[#7dd3fc] font-semibold mt-2 drop-shadow-md">
                      {selectedShow.category} • {selectedShow.totalEpisodes} {t.episodes}
                    </p>
                  </div>
               </div>
               
-              <div className="p-5 flex-1 overflow-y-auto custom-scrollbar flex flex-col">
-                 <p className="text-sm text-zinc-300 mb-6">{selectedShow.description}</p>
-                 <h3 className="text-lg font-bold text-white mb-4 border-l-4 border-[#fcd385] pl-3">{t.episodes}</h3>
+              <div className="p-5 flex-1 overflow-y-auto custom-scrollbar flex flex-col bg-[#f4f8fb]">
+                 <p className="text-sm text-[#334155] mb-5 leading-relaxed">{selectedShow.description}</p>
+                 <h3 className="text-lg font-bold text-[#0f2942] mb-4 border-l-4 border-[#0284c7] pl-3">{t.episodes}</h3>
                  {selectedShow.isLite && (
-                   <div className="py-10 flex flex-col items-center justify-center text-[#fcd385] gap-2">
+                   <div className="py-10 flex flex-col items-center justify-center text-[#0284c7] gap-2">
                      <RefreshCw className="w-6 h-6 animate-spin" />
                      <span className="text-xs font-bold tracking-wider">Loading...</span>
                    </div>
@@ -5833,33 +5797,33 @@ export default function SweetieWorldApp() {
                                    setScheduleAlert({isOpen: true, date: ep.releaseDate, show: selectedShow});
                                 }
                              }
-                          }} className={`group p-3.5 rounded-2xl border-t border-x flex flex-col items-center justify-center gap-2.5 transition-all duration-150 active:translate-y-[4px] ${
+                          }} className={`group p-3 rounded-2xl border flex flex-col items-center justify-center gap-2 transition-all duration-150 ${
                             showAsAvailable
-                              ? 'bg-gradient-to-b from-[#2b1414] via-[#1b0c0c] to-[#110707] border-[#fcd385]/30 hover:border-[#fcd385]/70 text-white shadow-[0_6px_0_#0d0404,0_10px_20px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#0d0404,inset_0_2px_6px_rgba(0,0,0,0.8)]'
+                              ? 'bg-white border-[#7dd3fc] shadow-[0_4px_0_#bae6fd,0_6px_14px_rgba(2,132,199,0.12)] hover:border-[#0284c7]'
                               : isVipUnlocked
-                              ? 'bg-gradient-to-b from-[#302412] via-[#1f170b] to-[#120d06] border-[#fcd385]/40 hover:border-[#fcd385] text-white shadow-[0_6px_0_#140d04,0_10px_20px_rgba(252,211,133,0.18),inset_0_1px_1px_rgba(255,255,255,0.22)] active:shadow-[0_2px_0_#140d04,inset_0_2px_6px_rgba(0,0,0,0.8)]'
+                              ? 'bg-[#fffbeb] border-[#f59e0b] shadow-[0_4px_0_#fde68a,0_6px_14px_rgba(217,119,6,0.12)]'
                               : isCustomVipLabel
-                              ? 'bg-gradient-to-b from-[#0d3321] via-[#072115] to-[#04120b] border-emerald-400/35 hover:border-emerald-400/75 text-white shadow-[0_6px_0_#03120b,0_10px_20px_rgba(16,185,129,0.22),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#03120b,inset_0_2px_6px_rgba(0,0,0,0.8)]'
+                              ? 'bg-[#ecfdf5] border-[#34d399] shadow-[0_4px_0_#a7f3d0,0_6px_14px_rgba(5,150,105,0.12)]'
                               : isVipOnly
-                              ? 'bg-gradient-to-b from-[#261436] via-[#180c24] to-[#0f0717] border-purple-400/30 hover:border-purple-400/70 text-white shadow-[0_6px_0_#12061c,0_10px_20px_rgba(147,51,234,0.22),inset_0_1px_1px_rgba(255,255,255,0.18)] active:shadow-[0_2px_0_#12061c,inset_0_2px_6px_rgba(0,0,0,0.8)]'
-                              : 'bg-gradient-to-b from-[#242427] via-[#18181b] to-[#101012] border-zinc-600/30 hover:border-zinc-500/60 text-zinc-300 shadow-[0_6px_0_#09090b,0_10px_18px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.14)] active:shadow-[0_2px_0_#09090b,inset_0_2px_6px_rgba(0,0,0,0.8)]'
+                              ? 'bg-[#faf5ff] border-[#c084fc] shadow-[0_4px_0_#e9d5ff,0_6px_14px_rgba(124,58,237,0.12)]'
+                              : 'bg-white border-[#cbd5e1] shadow-[0_4px_0_#cbd5e1]'
                           }`}>
-                             <span className="font-black text-sm text-white tracking-wide drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]">{ep.epLabel}</span>
-                             <div className={`text-xs px-3 py-2 rounded-xl font-black w-full text-center tracking-wide border-t transition-all duration-150 group-active:translate-y-[1px] ${
+                             <span className="font-bold text-sm text-[#0f2942] tracking-wide">{ep.epLabel}</span>
+                             <div className={`text-xs px-2.5 py-2 rounded-xl font-semibold w-full text-center tracking-wide transition-all duration-150 ${
                                showAsAvailable
-                                 ? 'bg-gradient-to-b from-[#b91c1c] via-[#881313] to-[#450a0a] text-[#ffedd5] border-red-300/50 shadow-[0_4px_0_#2b0505,0_6px_12px_rgba(220,38,38,0.4),inset_0_1px_2px_rgba(255,255,255,0.4)] group-hover:brightness-110'
+                                 ? 'a5d-btn a5d-blue'
                                  : isVipUnlocked
-                                 ? 'bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] border-white/80 shadow-[0_4px_0_#714f07,0_6px_14px_rgba(252,211,133,0.45),inset_0_1px_2px_rgba(255,255,255,0.85)] group-hover:brightness-110'
+                                 ? 'a5d-btn a5d-amber'
                                  : isCustomVipLabel
-                                 ? 'bg-gradient-to-b from-emerald-500 via-emerald-700 to-emerald-950 text-emerald-50 border-emerald-300/60 shadow-[0_4px_0_#064e3b,0_6px_14px_rgba(16,185,129,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
+                                 ? 'a5d-btn a5d-green'
                                  : isVipOnly
-                                 ? 'bg-gradient-to-b from-purple-500 via-purple-700 to-purple-950 text-purple-100 border-purple-300/60 shadow-[0_4px_0_#3b0764,0_6px_14px_rgba(168,85,247,0.45),inset_0_1px_2px_rgba(255,255,255,0.45)] group-hover:brightness-110'
-                                 : 'bg-gradient-to-b from-zinc-600 via-zinc-700 to-zinc-900 text-zinc-200 border-zinc-400/40 shadow-[0_4px_0_#18181b,0_5px_10px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.25)]'
+                                 ? 'a5d-btn a5d-purple'
+                                 : 'a5d-btn a5d-slate'
                              }`}>
                                 {showAsAvailable ? t.watchBtn : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
                              </div>
                           </button>
-                          {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[10px] text-zinc-500 text-center mt-1">{ep.releaseDate}</span>}
+                          {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[11px] text-[#486581] font-semibold text-center mt-1">{ep.releaseDate}</span>}
                         </div>
                       )
                    })}
@@ -5867,38 +5831,38 @@ export default function SweetieWorldApp() {
 
                  {/* VIP BANNER SECTION FROM SCREENSHOT */}
                  {selectedShow.seriesType !== 'mini' && !selectedShow.isLite && (
-                 <div className="mt-8 pt-6 border-t border-zinc-800">
+                 <div className="mt-7 pt-5 border-t border-[#cbd5e1]">
                     {selectedShow.totalEpisodes === 0 ? (
-                       <div className="p-4 rounded-xl border border-zinc-800 bg-black/50 text-center shadow-inner">
-                          <p className="text-[#fcd385] text-sm font-bold flex items-center justify-center gap-2">
+                       <div className="p-4 rounded-xl border border-[#b7c9dc] bg-white text-center">
+                          <p className="text-[#0369a1] text-sm font-bold flex items-center justify-center gap-2">
                              <Clock className="w-5 h-5"/> {lang === 'en' ? 'Coming Soon...' : 'မကြာမီ လာမည်...'}
                           </p>
                        </div>
                     ) : currentUser?.unlockedShows?.includes(selectedShow.id) ? (
-                       <div className="p-4 rounded-xl border border-[#fcd385]/50 bg-gradient-to-r from-[#3e1717] to-[#1a0101] flex flex-col sm:flex-row items-center justify-between gap-4">
+                       <div className="p-4 rounded-xl border border-[#6ee7b7] bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] flex flex-col sm:flex-row items-center justify-between gap-4">
                           <div>
-                            <h4 className="text-[#fcd385] font-black flex items-center gap-2"><Sparkles className="w-5 h-5"/> {t.vipUnlockedTitle}</h4>
-                            <p className="text-zinc-300 text-xs sm:text-sm mt-1">{t.vipUnlockedDesc}</p>
+                            <h4 className="text-[#065f46] font-bold flex items-center gap-2"><Sparkles className="w-5 h-5 text-[#059669]"/> {t.vipUnlockedTitle}</h4>
+                            <p className="text-[#047857] text-xs sm:text-sm mt-1">{t.vipUnlockedDesc}</p>
                           </div>
                           {selectedShow.vipTelegramLink && (
-                             <button onClick={() => { logLongSeriesWatch(selectedShow, 'VIP Channel', 'Telegram', 'VIP Re-watch', 0); handleGetTelegramLink(selectedShow.vipTelegramLink || ''); }} disabled={isGeneratingTgLink} className="shrink-0 px-6 py-2.5 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black rounded-xl border-t border-white/80 shadow-[0_5px_0_#714f07,0_8px_18px_rgba(252,211,133,0.4),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)] transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-                                {isGeneratingTgLink ? ( <><span className="w-4 h-4 border-2 border-[#3e1717] border-t-transparent rounded-full animate-spin"></span> Loading...</> ) : ( "Watch on Telegram" )}
+                             <button onClick={() => { logLongSeriesWatch(selectedShow, 'VIP Channel', 'Telegram', 'VIP Re-watch', 0); handleGetTelegramLink(selectedShow.vipTelegramLink || ''); }} disabled={isGeneratingTgLink} className="a5d-btn a5d-teal shrink-0 px-6 py-2.5 text-sm">
+                                {isGeneratingTgLink ? ( <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span> Loading...</> ) : ( "Watch on Telegram" )}
                              </button>
                           )}
                        </div>
                     ) : getRequiredPoints(selectedShow) > 0 ? (
-                       <div className="p-4 rounded-xl border border-red-900/50 bg-gradient-to-r from-[#2b0303] to-[#1a0101] flex flex-col sm:flex-row items-center justify-between gap-4">
+                       <div className="p-4 rounded-xl border border-[#f59e0b] bg-gradient-to-r from-[#fffbeb] to-[#fef3c7] flex flex-col sm:flex-row items-center justify-between gap-4">
                           <div>
-                             <h4 className="text-[#fcd385] font-black flex items-center gap-2"><Sparkles className="w-5 h-5"/> {t.vipTitle}</h4>
-                             <p className="text-zinc-300 text-xs sm:text-sm mt-1">{t.vipDesc}</p>
+                             <h4 className="text-[#92400e] font-bold flex items-center gap-2"><Sparkles className="w-5 h-5 text-[#d97706]"/> {t.vipTitle}</h4>
+                             <p className="text-[#78350f] text-xs sm:text-sm mt-1">{t.vipDesc}</p>
                           </div>
-                          <button onClick={() => setVipModalShow(selectedShow)} className="shrink-0 px-6 py-2.5 bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black rounded-xl border-t border-white/80 shadow-[0_5px_0_#714f07,0_8px_18px_rgba(252,211,133,0.35),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_1px_0_#714f07,inset_0_2px_5px_rgba(0,0,0,0.5)] transition-all duration-150">
+                          <button onClick={() => setVipModalShow(selectedShow)} className="a5d-btn a5d-amber shrink-0 px-6 py-2.5 text-sm">
                              {t.joinVip}
                           </button>
                        </div>
                     ) : (
-                       <div className="p-4 rounded-xl border border-zinc-800 bg-black/50 text-center">
-                          <p className="text-zinc-400 text-sm font-bold">{t.allEpsAvailable}</p>
+                       <div className="p-4 rounded-xl border border-[#b7c9dc] bg-white text-center">
+                          <p className="text-[#047857] text-sm font-semibold">{t.allEpsAvailable}</p>
                        </div>
                     )}
                  </div>
@@ -6082,22 +6046,21 @@ export default function SweetieWorldApp() {
 
       {/* Point / Payment Modal (3D Gradient Style) */}
       {pointModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-lg p-0 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] flex flex-col max-h-[90vh] overflow-hidden">
-             {/* Header */}
-             <div className="bg-black/40 border-b border-[#fcd385]/20 p-4 flex justify-between items-center rounded-t-2xl">
+        <div className="admin-modal-5d fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-lg p-0 relative flex flex-col max-h-[90vh]">
+             <div className="admin-modal-hdr px-5 py-4 flex justify-between items-center">
                <div className="flex items-center gap-3">
                  {payStep !== 'menu' && (
-                   <button onClick={() => setPayStep(payStep === 'form' ? 'providers' : 'menu')} className="p-1.5 bg-black/50 hover:bg-black rounded-lg text-[#fcd385] hover:text-white transition">
+                   <button onClick={() => setPayStep(payStep === 'form' ? 'providers' : 'menu')} className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-[#7dd3fc] hover:text-white transition">
                      <ChevronLeft className="w-5 h-5"/>
                    </button>
                  )}
-                 <h3 className="text-lg font-black text-[#fcd385] uppercase tracking-wider flex items-center gap-2">
-                   <Coins className="w-5 h-5" /> 
+                 <h3 className="text-base font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                   <Coins className="w-5 h-5 text-[#fcd34d]" />
                    {payStep === 'menu' ? 'Points Center' : payStep === 'providers' ? t.paySelectMethod : payStep === 'form' ? t.payMenuDeposit : t.payMenuHistory}
                  </h3>
                </div>
-               <button onClick={() => {setPointModalOpen(false); setPayStep('menu');}} className="text-zinc-400 hover:text-white transition"><X className="w-6 h-6"/></button>
+               <button onClick={() => {setPointModalOpen(false); setPayStep('menu');}} className="text-slate-300 hover:text-white transition"><X className="w-6 h-6"/></button>
              </div>
 
              {/* Body */}
@@ -6105,17 +6068,17 @@ export default function SweetieWorldApp() {
                
                {payStep === 'menu' && (
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                   <button onClick={() => setPayStep('providers')} className="bg-gradient-to-br from-[#3e1717] to-[#1a0101] border border-[#fcd385]/30 p-6 rounded-xl flex flex-col items-center justify-center gap-3 hover:border-[#fcd385] hover:shadow-[0_0_15px_rgba(252,211,133,0.2)] transition group">
-                      <div className="w-12 h-12 rounded-full bg-[#fcd385]/10 flex items-center justify-center group-hover:scale-110 transition border border-[#fcd385]/20">
-                        <CreditCard className="w-6 h-6 text-[#fcd385]" />
+                   <button onClick={() => setPayStep('providers')} className="bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] border border-[#f59e0b] p-6 rounded-xl flex flex-col items-center justify-center gap-3 shadow-[0_3px_0_#d97706] hover:brightness-95 transition group">
+                      <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#f59e0b] to-[#b45309] flex items-center justify-center shadow">
+                        <CreditCard className="w-6 h-6 text-white" />
                       </div>
-                      <span className="font-bold text-white">{t.payMenuDeposit}</span>
+                      <span className="font-bold text-[#78350f]">{t.payMenuDeposit}</span>
                    </button>
-                   <button onClick={() => { setPayStep('history'); fetchMyPointHistory(); }} className="bg-black/50 border border-zinc-700 p-6 rounded-xl flex flex-col items-center justify-center gap-3 hover:border-zinc-500 transition group shadow-inner">
-                      <div className="w-12 h-12 rounded-full bg-zinc-900 flex items-center justify-center group-hover:scale-110 transition border border-zinc-800">
-                        <Clock className="w-6 h-6 text-zinc-300" />
+                   <button onClick={() => { setPayStep('history'); fetchMyPointHistory(); }} className="bg-gradient-to-b from-[#f0f9ff] to-[#dbeafe] border border-[#38bdf8] p-6 rounded-xl flex flex-col items-center justify-center gap-3 shadow-[0_3px_0_#0284c7] hover:brightness-95 transition group">
+                      <div className="w-12 h-12 rounded-full bg-gradient-to-b from-[#38bdf8] to-[#0369a1] flex items-center justify-center shadow">
+                        <Clock className="w-6 h-6 text-white" />
                       </div>
-                      <span className="font-bold text-white">{t.payMenuHistory}</span>
+                      <span className="font-bold text-[#0c4a6e]">{t.payMenuHistory}</span>
                    </button>
                  </div>
                )}
@@ -6124,12 +6087,12 @@ export default function SweetieWorldApp() {
                  <div className="space-y-6">
                    {paymentProviders.banks.length > 0 && (
                      <div>
-                       <p className="text-xs text-zinc-500 font-bold mb-3 uppercase tracking-wider">{t.payBank}</p>
+                       <p className="text-xs text-[#334e68] font-bold mb-3 uppercase tracking-wider">{t.payBank}</p>
                        <div className="grid grid-cols-2 gap-3">
                          {paymentProviders.banks.map(p => (
-                           <button key={p.id} onClick={() => {setSelectedProvider(p); setPayStep('form');}} className="bg-black/50 border border-zinc-800 hover:border-[#fcd385]/50 p-4 rounded-xl flex flex-col items-center gap-2 transition">
+                           <button key={p.id} onClick={() => {setSelectedProvider(p); setPayStep('form');}} className="bg-white border border-[#b7c9dc] hover:border-[#0284c7] p-4 rounded-xl flex flex-col items-center gap-2 shadow-sm transition">
                              {p.logo ? <img src={p.logo} alt={p.name} className="w-10 h-10 object-contain rounded-full bg-white p-1" /> : <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm ${p.color}`}>{p.name[0]}</div>}
-                             <span className="text-xs font-bold text-white">{p.name}</span>
+                             <span className="text-xs font-bold text-[#0f2942]">{p.name}</span>
                            </button>
                          ))}
                        </div>
@@ -6137,12 +6100,12 @@ export default function SweetieWorldApp() {
                    )}
                    {paymentProviders.ewallets.length > 0 && (
                      <div>
-                       <p className="text-xs text-zinc-500 font-bold mb-3 uppercase tracking-wider">{t.payEwallet}</p>
+                       <p className="text-xs text-[#334e68] font-bold mb-3 uppercase tracking-wider">{t.payEwallet}</p>
                        <div className="grid grid-cols-2 gap-3">
                          {paymentProviders.ewallets.map(p => (
-                           <button key={p.id} onClick={() => {setSelectedProvider(p); setPayStep('form');}} className="bg-black/50 border border-zinc-800 hover:border-[#fcd385]/50 p-4 rounded-xl flex flex-col items-center gap-2 transition">
+                           <button key={p.id} onClick={() => {setSelectedProvider(p); setPayStep('form');}} className="bg-white border border-[#b7c9dc] hover:border-[#0284c7] p-4 rounded-xl flex flex-col items-center gap-2 shadow-sm transition">
                              {p.logo ? <img src={p.logo} alt={p.name} className="w-10 h-10 object-contain rounded-full bg-white p-1" /> : <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm ${p.color}`}>{p.name[0]}</div>}
-                             <span className="text-xs font-bold text-white">{p.name}</span>
+                             <span className="text-xs font-bold text-[#0f2942]">{p.name}</span>
                            </button>
                          ))}
                        </div>
@@ -6154,49 +6117,47 @@ export default function SweetieWorldApp() {
                {payStep === 'form' && selectedProvider && (
                  <div className="space-y-5">
                     {/* Warning Note */}
-                    <div className="bg-red-900/20 border border-red-500/30 p-4 rounded-xl flex items-start gap-3">
-                      <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                    <div className="bg-[#fef2f2] border border-[#fca5a5] p-3.5 rounded-xl flex items-start gap-3">
+                      <AlertCircle className="w-5 h-5 text-[#dc2626] shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-sm font-bold text-red-400 mb-1">{lang === 'en' ? siteConfig.paymentWarningEn : siteConfig.paymentWarningMm}</p>
+                        <p className="text-xs sm:text-sm font-semibold text-[#991b1b] leading-relaxed">{lang === 'en' ? siteConfig.paymentWarningEn : siteConfig.paymentWarningMm}</p>
                       </div>
                     </div>
 
-                    <div className="bg-black/40 border border-zinc-800 p-4 rounded-xl flex flex-col items-center text-center shadow-inner">
-                      {selectedProvider.logo ? <img src={selectedProvider.logo} alt={selectedProvider.name} className="w-12 h-12 object-contain rounded-full bg-white p-1 mb-2" /> : <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg mb-2 ${selectedProvider.color}`}>{selectedProvider.name[0]}</div>}
-                      <h4 className="text-white font-bold mb-1">{selectedProvider.name}</h4>
-                      
+                    <div className="bg-white border border-[#b7c9dc] p-4 rounded-xl flex flex-col items-center text-center shadow-sm">
+                      {selectedProvider.logo ? <img src={selectedProvider.logo} alt={selectedProvider.name} className="w-12 h-12 object-contain rounded-full bg-white p-1 mb-2 border border-[#cbd5e1]" /> : <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg mb-2 ${selectedProvider.color}`}>{selectedProvider.name[0]}</div>}
+                      <h4 className="text-[#0f2942] font-bold mb-1">{selectedProvider.name}</h4>
                       {selectedProvider.accountNo && (
-                        <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-700 mt-2">
-                          <span className="text-sm text-zinc-300">{t.payAccountNo}:</span>
-                          <span className="font-mono text-[#fcd385] font-bold">{selectedProvider.accountNo}</span>
-                          <button onClick={() => handleCopy(selectedProvider.accountNo)} className="text-blue-400 hover:text-blue-300 ml-2"><Copy className="w-4 h-4"/></button>
+                        <div className="flex items-center gap-2 bg-[#f4f8fc] px-3 py-1.5 rounded-lg border border-[#c5d6e8] mt-2">
+                          <span className="text-xs text-[#486581]">{t.payAccountNo}:</span>
+                          <span className="font-mono text-[#0f2942] font-bold text-sm">{selectedProvider.accountNo}</span>
+                          <button onClick={() => handleCopy(selectedProvider.accountNo)} className="text-[#0284c7] hover:text-[#0369a1] ml-1"><Copy className="w-4 h-4"/></button>
                         </div>
                       )}
-
                       {selectedProvider.qrImage && (
                         <div className="mt-4 flex flex-col items-center">
-                          <div className="bg-white p-2 rounded-xl border-4 border-[#fcd385]/30 shadow-lg">
+                          <div className="bg-white p-2 rounded-xl border-2 border-[#7dd3fc] shadow-md">
                              <img src={selectedProvider.qrImage} alt="QR Code" className="w-40 h-40 object-cover rounded-lg" />
                           </div>
-                          <button onClick={() => handleDownloadQR(selectedProvider.qrImage, selectedProvider.name)} className="mt-3 text-xs bg-zinc-800 hover:bg-[#fcd385] text-white hover:text-black px-4 py-2 rounded-lg transition flex items-center gap-2 font-bold">
+                          <button onClick={() => handleDownloadQR(selectedProvider.qrImage, selectedProvider.name)} className="a5d-btn a5d-blue mt-3 text-xs px-4 py-2">
                             <Download className="w-4 h-4"/> {t.downloadQR}
                           </button>
                         </div>
                       )}
                     </div>
 
-                    <div className="bg-black/40 p-4 rounded-xl border border-zinc-800 space-y-4">
-                       <p className="text-xs text-zinc-400 font-bold whitespace-pre-wrap">{lang === 'en' ? siteConfig.depositGuideEn : siteConfig.depositGuideMm}</p>
-                       <form onSubmit={handlePointSubmit} className="space-y-4 pt-2">
+                    <div className="bg-white p-4 rounded-xl border border-[#b7c9dc] space-y-4 shadow-sm">
+                       <p className="text-xs text-[#334e68] bg-[#f4f8fc] p-3 rounded-lg border border-[#d5e1ee] whitespace-pre-wrap leading-relaxed">{lang === 'en' ? siteConfig.depositGuideEn : siteConfig.depositGuideMm}</p>
+                       <form onSubmit={handlePointSubmit} className="space-y-4 pt-1">
                           <div>
-                            <label className="block text-xs font-bold text-zinc-300 mb-1">{t.payTxnId} နံပါတ်အကုန်ရိုက်ထည့်ပေးပါ</label>
-                            <input type="text" required placeholder="e.g. 123456789" value={idCodeInput} onChange={e => setIdCodeInput(e.target.value)} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1">{t.payTxnId} နံပါတ်အကုန်ရိုက်ထည့်ပေးပါ</label>
+                            <input type="text" required placeholder="e.g. 123456789" value={idCodeInput} onChange={e => setIdCodeInput(e.target.value)} className="admin-5d-input w-full p-2.5 text-sm" />
                           </div>
                           <div>
-                            <label className="block text-xs font-bold text-zinc-300 mb-1">Amount</label>
-                            <input type="number" min="1" required placeholder="e.g. 1000" value={amountInput} onChange={e => setAmountInput(e.target.value)} className="w-full bg-black border border-zinc-700 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1">Amount</label>
+                            <input type="number" min="1" required placeholder="e.g. 1000" value={amountInput} onChange={e => setAmountInput(e.target.value)} className="admin-5d-input w-full p-2.5 text-sm" />
                           </div>
-                          <button type="submit" disabled={isSubmittingPoint} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-3 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed">{isSubmittingPoint ? 'Submitting...' : t.paySubmitBtn}</button>
+                          <button type="submit" disabled={isSubmittingPoint} className="a5d-btn a5d-teal w-full py-2.5 text-sm">{isSubmittingPoint ? 'Submitting...' : t.paySubmitBtn}</button>
                        </form>
                     </div>
                  </div>
@@ -6205,24 +6166,24 @@ export default function SweetieWorldApp() {
                {payStep === 'history' && (
                  <div className="space-y-3">
                    {loadingMyHistory && pointRequests.filter(r => r.username === currentUser?.username).length === 0 ? (
-                     <div className="flex items-center justify-center gap-2 py-8 text-[#fcd385] text-xs font-bold">
+                     <div className="flex items-center justify-center gap-2 py-8 text-[#0284c7] text-xs font-semibold">
                        <RefreshCw className="w-4 h-4 animate-spin" /> Loading history...
                      </div>
                    ) : pointRequests.filter(r => r.username === currentUser?.username).length === 0 ? (
-                     <p className="text-zinc-500 text-sm text-center py-6">No transaction history.</p>
+                     <p className="text-[#64748b] text-sm text-center py-6 bg-white rounded-xl border border-[#d5e1ee]">No transaction history.</p>
                    ) : pointRequests.filter(r => r.username === currentUser?.username).map(req => (
-                     <div key={req.id} className="bg-black/40 border border-zinc-800 p-4 rounded-xl flex justify-between items-center gap-4 hover:border-zinc-700 transition">
+                     <div key={req.id} className="bg-white border border-[#c5d6e8] p-4 rounded-xl flex justify-between items-center gap-4 shadow-sm">
                        <div>
-                         <p className="text-xs text-zinc-400 mb-1">{req.provider}</p>
-                         <p className="text-sm font-bold text-white mb-0.5">ID: <span className="font-mono text-[#fcd385]">{req.idCode}</span></p>
-                         {(req.amount || req.requestedAmount) && <p className="text-[11px] text-zinc-300 font-bold mb-1">Amount: {req.status === 'approved' ? (req.amount ?? req.requestedAmount) : (req.requestedAmount ?? req.amount)}</p>}
-                         {req.remark && <p className="text-[10px] text-red-300 italic mb-1">Reason: {req.remark}</p>}
-                         <p className="text-[10px] text-zinc-600">{formatDateTime(req.date)}</p>
+                         <p className="text-xs text-[#0369a1] font-semibold mb-1">{req.provider}</p>
+                         <p className="text-sm font-semibold text-[#0f2942] mb-0.5">ID: <span className="font-mono text-[#334155] bg-[#f1f5f9] border border-[#cbd5e1] px-2 py-0.5 rounded text-xs">{req.idCode}</span></p>
+                         {(req.amount || req.requestedAmount) && <p className="text-xs text-[#334155] font-semibold my-1">Amount: {req.status === 'approved' ? (req.amount ?? req.requestedAmount) : (req.requestedAmount ?? req.amount)} PTS</p>}
+                         {req.remark && <p className="text-[11px] text-[#991b1b] italic mb-1">Reason: {req.remark}</p>}
+                         <p className="text-[11px] text-[#64748b]">{formatDateTime(req.date)}</p>
                        </div>
                        <div className="shrink-0 text-right">
-                         {req.status === 'pending' && <span className="text-[10px] bg-yellow-900/50 text-yellow-400 px-3 py-1.5 rounded-lg font-bold uppercase border border-yellow-700/50">{t.statusPending}</span>}
-                         {req.status === 'approved' && <div className="flex flex-col items-end gap-1"><span className="text-[10px] bg-emerald-900/50 text-emerald-400 px-3 py-1.5 rounded-lg font-bold uppercase border border-emerald-700/50">{t.statusSuccess}</span><span className="text-xs font-bold text-emerald-400">+{req.amount ?? req.requestedAmount}</span></div>}
-                         {req.status === 'rejected' && <span className="text-[10px] bg-red-900/50 text-red-400 px-3 py-1.5 rounded-lg font-bold uppercase border border-red-700/50">{t.statusRejected}</span>}
+                         {req.status === 'pending' && <span className="text-[11px] bg-[#fef3c7] text-[#b45309] px-3 py-1 rounded-full font-semibold border border-[#fde68a]">{t.statusPending}</span>}
+                         {req.status === 'approved' && <div className="flex flex-col items-end gap-1"><span className="text-[11px] bg-[#dcfce7] text-[#15803d] px-3 py-1 rounded-full font-semibold border border-[#86efac]">{t.statusSuccess}</span><span className="text-xs font-bold text-[#047857]">+{req.amount ?? req.requestedAmount}</span></div>}
+                         {req.status === 'rejected' && <span className="text-[11px] bg-[#fee2e2] text-[#b91c1c] px-3 py-1 rounded-full font-semibold border border-[#fca5a5]">{t.statusRejected}</span>}
                        </div>
                      </div>
                    ))}
@@ -6294,28 +6255,28 @@ export default function SweetieWorldApp() {
 
       {/* Platform Select 3D Modal */}
       {platformSelectModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-center">
-            <button onClick={() => setPlatformSelectModal(null)} className="absolute top-4 right-4 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
-            <div className="w-16 h-16 rounded-full bg-[#fcd385]/10 flex items-center justify-center mx-auto mb-4 border border-[#fcd385]/30 shadow-inner">
-               <MonitorPlay className="w-8 h-8 text-[#fcd385]" />
+        <div className="admin-modal-5d fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-md">
+          <div className="admin-modal-shell w-full max-w-sm relative text-center">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><MonitorPlay className="w-5 h-5 text-[#38bdf8]"/> {t.choosePlatform}</h3>
+              <button onClick={() => setPlatformSelectModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
-            <h3 className="text-xl font-black text-white mb-2" style={{ fontFamily: '"Georgia", serif' }}>{t.choosePlatform}</h3>
-            <p className="text-sm text-zinc-400 mb-6">{platformSelectModal.ep.epLabel}</p>
-            
-            <div className="space-y-3">
-               {platformSelectModal.ep.links.map((lnk, idx) => (
-                  <button key={idx} onClick={() => {
-                      const epLabel = platformSelectModal.ep.epLabel;
-                      const showObj = platformSelectModal.show;
-                      const epIsVip = Boolean(platformSelectModal.ep.isVipOnly);
-                      setPlatformSelectModal(null);
-                      handleOpenEpisodeLink(lnk.url, epLabel, showObj, lnk.platform, epIsVip ? 'VIP' : 'Free');
-                  }} className="w-full bg-black/50 border border-zinc-700 hover:border-[#fcd385] text-white font-bold py-3 rounded-xl shadow-inner hover:shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2">
-                     {lnk.platform === 'Facebook' ? <Globe className="w-5 h-5 text-blue-500" /> : lnk.platform === 'Telegram' ? <Send className="w-5 h-5 text-blue-400" /> : lnk.platform === 'Viber' ? <MessageCircle className="w-5 h-5 text-purple-500"/> : <Play className="w-5 h-5 text-[#fcd385]" />}
-                     {t.watchOn} {lnk.platform}
-                  </button>
-               ))}
+            <div className="p-5 bg-white">
+              <p className="text-sm font-bold text-[#0369a1] bg-[#e0f2fe] border border-[#bae6fd] inline-block px-3 py-1 rounded-full mb-4">{platformSelectModal.ep.epLabel}</p>
+              <div className="space-y-2.5">
+                 {platformSelectModal.ep.links.map((lnk, idx) => (
+                    <button key={idx} onClick={() => {
+                        const epLabel = platformSelectModal.ep.epLabel;
+                        const showObj = platformSelectModal.show;
+                        const epIsVip = Boolean(platformSelectModal.ep.isVipOnly);
+                        setPlatformSelectModal(null);
+                        handleOpenEpisodeLink(lnk.url, epLabel, showObj, lnk.platform, epIsVip ? 'VIP' : 'Free');
+                    }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
+                       {lnk.platform === 'Facebook' ? <Globe className="w-4 h-4 text-white" /> : lnk.platform === 'Telegram' ? <Send className="w-4 h-4 text-white" /> : lnk.platform === 'Viber' ? <MessageCircle className="w-4 h-4 text-white"/> : <Play className="w-4 h-4 text-white" />}
+                       {t.watchOn} {lnk.platform}
+                    </button>
+                 ))}
+              </div>
             </div>
           </div>
         </div>
@@ -6323,191 +6284,140 @@ export default function SweetieWorldApp() {
 
 	{/* Free Private Channel 2-Step Modal (0 Firebase Read/Write) */}
       {freePrivateModal && (
-        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/35 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] text-center">
-            <button onClick={() => setFreePrivateModal(null)} className="absolute top-4 right-4 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
-            <div className="w-14 h-14 rounded-full bg-blue-500/15 flex items-center justify-center mx-auto mb-3 border border-blue-400/40 shadow-inner">
-              <Send className="w-7 h-7 text-blue-400" />
+        <div className="admin-modal-5d fixed inset-0 z-[210] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-md">
+          <div className="admin-modal-shell w-full max-w-sm relative text-center">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Send className="w-5 h-5 text-[#38bdf8]"/> {freePrivateModal.epLabel}</h3>
+              <button onClick={() => setFreePrivateModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
-            <h3 className="text-lg font-black text-[#fcd385] mb-1">{freePrivateModal.epLabel}</h3>
-            <p className="text-xs text-zinc-400 font-bold mb-4">{freePrivateModal.channelName}</p>
-            <p className="text-xs text-zinc-300 bg-black/40 border border-zinc-800 rounded-xl p-3 mb-5 leading-relaxed">
-              {lang === 'en'
-                ? 'If you have not joined this channel yet, tap Step 1 to join first. Once joined, tap Step 2 to jump directly to the episode.'
-                : 'Channel မဝင်ရသေးပါက အဆင့် (၁) ကို အရင်နှိပ်၍ Join ပါ။ Join ပြီးပါက (သို့) ဝင်ပြီးသားဖြစ်ပါက အဆင့် (၂) ကိုနှိပ်၍ ဇာတ်ကားတင်ထားသည့်နေရာသို့ တိုက်ရိုက်သွားနိုင်ပါသည်။'}
-            </p>
-            <div className="space-y-3">
-              <button
-                onClick={() => window.open(freePrivateModal.inviteUrl, '_blank')}
-                className="w-full bg-gradient-to-b from-[#3b82f6] via-[#1d4ed8] to-[#1e3a8a] text-white font-black py-3 rounded-xl border-t border-blue-300/60 shadow-[0_4px_0_#172554,inset_0_1px_1px_rgba(255,255,255,0.4)] hover:brightness-110 active:translate-y-[3px] transition-all flex items-center justify-center gap-2 text-sm"
-              >
-                <Send className="w-4 h-4" />
-                {lang === 'en' ? '1. Join Free Channel First' : '၁။ Free Channel အရင်ဝင်ရန် (Join)'}
-              </button>
-              <button
-                onClick={() => {
-                  window.open(freePrivateModal.postUrl, '_blank');
-                  setFreePrivateModal(null);
-                }}
-                className="w-full bg-gradient-to-b from-[#fef08a] via-[#fcd385] to-[#b48312] text-[#3e1717] font-black py-3 rounded-xl border-t border-white/80 shadow-[0_4px_0_#714f07,inset_0_1px_2px_rgba(255,255,255,0.85)] hover:brightness-110 active:translate-y-[3px] transition-all flex items-center justify-center gap-2 text-sm"
-              >
-                <Play className="w-4 h-4 fill-[#3e1717]" />
-                {lang === 'en' ? '2. Go to Episode Post' : '၂။ ဇာတ်ကားတင်ထားသည့်နေရာသို့ သွားမည်'}
+            <div className="p-5 bg-white">
+              <p className="text-xs font-bold text-[#0369a1] bg-[#e0f2fe] border border-[#bae6fd] inline-block px-3 py-1 rounded-full mb-3">{freePrivateModal.channelName}</p>
+              <p className="text-xs text-[#334155] bg-[#f4f8fc] border border-[#c5d6e8] rounded-xl p-3.5 mb-5 leading-relaxed">
+                {lang === 'en'
+                  ? 'If you have not joined this channel yet, tap Step 1 to join first. Once joined, tap Step 2 to jump directly to the episode.'
+                  : 'Channel မဝင်ရသေးပါက အဆင့် (၁) ကို အရင်နှိပ်၍ Join ပါ။ Join ပြီးပါက (သို့) ဝင်ပြီးသားဖြစ်ပါက အဆင့် (၂) ကိုနှိပ်၍ ဇာတ်ကားတင်ထားသည့်နေရာသို့ တိုက်ရိုက်သွားနိုင်ပါသည်။'}
+              </p>
+              <div className="space-y-3">
+                <button
+                  onClick={() => window.open(freePrivateModal.inviteUrl, '_blank')}
+                  className="a5d-btn a5d-blue w-full py-2.5 text-sm"
+                >
+                  <Send className="w-4 h-4" />
+                  {lang === 'en' ? '1. Join Free Channel First' : '၁။ Free Channel အရင်ဝင်ရန် (Join)'}
+                </button>
+                <button
+                  onClick={() => {
+                    window.open(freePrivateModal.postUrl, '_blank');
+                    setFreePrivateModal(null);
+                  }}
+                  className="a5d-btn a5d-teal w-full py-2.5 text-sm"
+                >
+                  <Play className="w-4 h-4 fill-white" />
+                  {lang === 'en' ? '2. Go to Episode Post' : '၂။ ဇာတ်ကားတင်ထားသည့်နေရာသို့ သွားမည်'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reusable 5D Alert Modal */}
+      {alertModal && (
+        <div className="admin-modal-5d fixed inset-0 z-[350] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm">
+            <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Info className="w-5 h-5 text-[#38bdf8]"/> Notice</h3>
+              <button onClick={() => setAlertModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+            </div>
+            <div className="p-5 bg-white">
+              <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{alertModal.message}</p>
+            </div>
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex justify-end">
+              <button onClick={() => { if (alertModal.onAction) { alertModal.onAction(); } else { setAlertModal(null); } }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
+                {alertModal.actionText || 'OK'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Reusable 3D Alert Modal (Eye-Care 5D in Admin, Original in User View) */}
-      {alertModal && (
-        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
-          {adminDashboardOpen ? (
-            <div className="admin-modal-shell w-full max-w-sm">
-              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
-                <h3 className="text-base font-bold text-white flex items-center gap-2"><Info className="w-5 h-5 text-[#38bdf8]"/> Notice</h3>
-                <button onClick={() => setAlertModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
-              </div>
-              <div className="p-5 bg-white">
-                <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{alertModal.message}</p>
-              </div>
-              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex justify-end">
-                <button onClick={() => { if (alertModal.onAction) { alertModal.onAction(); } else { setAlertModal(null); } }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
-                  {alertModal.actionText || 'OK'}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] transform transition-all scale-100">
-               <div className="w-12 h-12 rounded-full bg-red-900/50 flex items-center justify-center mx-auto mb-4 border border-red-500/30 shadow-inner">
-                 <Info className="w-6 h-6 text-[#fcd385]" />
-               </div>
-               <p className="text-center text-white font-bold mb-6 leading-relaxed">{alertModal.message}</p>
-               <button onClick={() => {
-                   if (alertModal.onAction) {
-                       alertModal.onAction();
-                   } else {
-                       setAlertModal(null);
-                   }
-               }} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-[0_0px_0_#a88621] active:translate-y-1 transition-all">
-                  {alertModal.actionText || 'OK'}
-               </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Reusable 3D Confirm Modal (Eye-Care 5D in Admin, Original in User View) */}
+      {/* Reusable 5D Confirm Modal */}
       {confirmModal && (
-        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
-          {adminDashboardOpen ? (
-            <div className="admin-modal-shell w-full max-w-sm">
-              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between" style={{ borderBottomColor: '#dc2626' }}>
-                <h3 className="text-base font-bold text-white flex items-center gap-2"><HelpCircle className="w-5 h-5 text-[#fca5a5]"/> {t.confirmDelTitle}</h3>
-                <button onClick={() => setConfirmModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
-              </div>
-              <div className="p-5 bg-white">
-                <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{confirmModal.message || t.confirmDelTitle}</p>
-              </div>
-              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
-                <button onClick={() => setConfirmModal(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
-                <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="a5d-btn a5d-red flex-1 py-2.5 text-sm">Confirm</button>
-              </div>
+        <div className="admin-modal-5d fixed inset-0 z-[350] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm">
+            <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between" style={{ borderBottomColor: '#dc2626' }}>
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><HelpCircle className="w-5 h-5 text-[#fca5a5]"/> {t.confirmDelTitle}</h3>
+              <button onClick={() => setConfirmModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
             </div>
-          ) : (
-            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-red-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-               <div className="w-12 h-12 rounded-full bg-yellow-900/50 flex items-center justify-center mx-auto mb-4 border border-yellow-500/30 shadow-inner">
-                  <HelpCircle className="w-6 h-6 text-[#fcd385]" />
-               </div>
-               <p className="text-center text-white font-bold mb-6">{confirmModal.message || t.confirmDelTitle}</p>
-               <div className="flex gap-3">
-                 <button onClick={() => setConfirmModal(null)} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
-                 <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="flex-1 bg-red-700 text-white font-black py-2.5 rounded-xl shadow-[0_4px_0_#7f1d1d] active:shadow-none active:translate-y-1 transition-all">Confirm</button>
-               </div>
+            <div className="p-5 bg-white">
+              <p className="text-center text-[#0f2942] font-semibold text-sm leading-relaxed">{confirmModal.message || t.confirmDelTitle}</p>
             </div>
-          )}
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
+              <button onClick={() => setConfirmModal(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
+              <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="a5d-btn a5d-red flex-1 py-2.5 text-sm">Confirm</button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Reusable 3D Prompt Modal (Eye-Care 5D in Admin, Original in User View) */}
+      {/* Reusable 5D Prompt Modal */}
       {promptModal && (
-        <div className={`${adminDashboardOpen ? 'admin-modal-5d bg-[#0f172a]/70' : 'bg-black/80'} fixed inset-0 z-[350] flex items-center justify-center p-4 backdrop-blur-sm`}>
-          {adminDashboardOpen ? (
-            <div className="admin-modal-shell w-full max-w-sm">
-              <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
-                <h3 className="text-base font-bold text-white">{promptModal.title}</h3>
-                <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
-              </div>
-              <div className="p-5 bg-white">
-                <input
-                  type="text" autoFocus placeholder={promptModal.placeholder}
-                  value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)}
-                  className="admin-5d-input w-full p-3 text-sm"
-                />
-              </div>
-              <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
-                <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
-                <button onClick={() => {
-                  if(promptInputValue.trim() !== '') {
-                    promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
-                  } else { setAlertModal({ message: "Input cannot be empty!" }); }
-                }} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">Submit</button>
-              </div>
+        <div className="admin-modal-5d fixed inset-0 z-[350] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm">
+            <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">{promptModal.title}</h3>
+              <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
             </div>
-          ) : (
-            <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-               <h3 className="text-lg font-bold text-white mb-4 text-center">{promptModal.title}</h3>
-               <input 
-                 type="text" autoFocus placeholder={promptModal.placeholder} 
-                 value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)} 
-                 className="w-full bg-black/50 border border-zinc-700 p-3 rounded-lg text-white mb-6 focus:outline-none focus:border-[#fcd385] shadow-inner"
-               />
-               <div className="flex gap-3">
-                 <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
-                 <button onClick={() => { 
-                   if(promptInputValue.trim() !== '') {
-                     promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
-                   } else { setAlertModal({ message: "Input cannot be empty!" }); }
-                 }} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">Submit</button>
-               </div>
+            <div className="p-5 bg-white">
+              <input
+                type="text" autoFocus placeholder={promptModal.placeholder}
+                value={promptInputValue} onChange={e => setPromptInputValue(e.target.value)}
+                className="admin-5d-input w-full p-3 text-sm"
+              />
             </div>
-          )}
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
+              <button onClick={() => {setPromptModal(null); setPromptInputValue('');}} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
+              <button onClick={() => {
+                if(promptInputValue.trim() !== '') {
+                  promptModal.onSubmit(promptInputValue); setPromptModal(null); setPromptInputValue('');
+                } else { setAlertModal({ message: "Input cannot be empty!" }); }
+              }} className="a5d-btn a5d-teal flex-1 py-2.5 text-sm">Submit</button>
+            </div>
+          </div>
         </div>
       )}
 
       {/* 3D Password Change Modal (With Eye Icon) */}
       {changePwdModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-             <button onClick={() => {setChangePwdModalOpen(false); setPwdForm({old:'', new:'', confirm:''}); setShowPwdOld(false); setShowPwdNew(false); setShowPwdConfirm(false);}} className="absolute top-4 right-4 text-white/50 hover:text-white"><X className="w-5 h-5" /></button>
-             <div className="w-12 h-12 rounded-full bg-yellow-900/50 flex items-center justify-center mx-auto mb-4 border border-yellow-500/30 shadow-inner">
-                <Key className="w-6 h-6 text-[#fcd385]" />
+        <div className="admin-modal-5d fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+             <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+               <h3 className="text-base font-bold text-white flex items-center gap-2"><Key className="w-5 h-5 text-[#fcd34d]" /> {t.changePwd}</h3>
+               <button onClick={() => {setChangePwdModalOpen(false); setPwdForm({old:'', new:'', confirm:''}); setShowPwdOld(false); setShowPwdNew(false); setShowPwdConfirm(false);}} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
              </div>
-             <h3 className="text-xl font-black text-white mb-6 text-center">{t.changePwd}</h3>
-             
-             <form onSubmit={handlePasswordUpdate} className="space-y-4">
+             <form onSubmit={handlePasswordUpdate} className="p-5 bg-white space-y-4">
                <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">{t.oldPwd}</label>
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">{t.oldPwd}</label>
                   <div className="relative w-full">
-                     <input type={showPwdOld ? "text" : "password"} required value={pwdForm.old} onChange={e => setPwdForm({...pwdForm, old: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 pr-10 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385] shadow-inner" />
-                     <button type="button" onClick={() => setShowPwdOld(!showPwdOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">{showPwdOld ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
+                     <input type={showPwdOld ? "text" : "password"} required value={pwdForm.old} onChange={e => setPwdForm({...pwdForm, old: e.target.value})} className="admin-5d-input w-full p-2.5 pr-10 text-sm" />
+                     <button type="button" onClick={() => setShowPwdOld(!showPwdOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f2942]">{showPwdOld ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
                   </div>
                </div>
                <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">{t.newPwd}</label>
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">{t.newPwd}</label>
                   <div className="relative w-full">
-                     <input type={showPwdNew ? "text" : "password"} required value={pwdForm.new} onChange={e => setPwdForm({...pwdForm, new: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 pr-10 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385] shadow-inner" />
-                     <button type="button" onClick={() => setShowPwdNew(!showPwdNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">{showPwdNew ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
+                     <input type={showPwdNew ? "text" : "password"} required value={pwdForm.new} onChange={e => setPwdForm({...pwdForm, new: e.target.value})} className="admin-5d-input w-full p-2.5 pr-10 text-sm" />
+                     <button type="button" onClick={() => setShowPwdNew(!showPwdNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f2942]">{showPwdNew ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
                   </div>
                </div>
                <div>
-                  <label className="block text-xs font-bold text-zinc-400 mb-1">{t.confirmPwd}</label>
+                  <label className="block text-xs font-semibold text-[#334e68] mb-1">{t.confirmPwd}</label>
                   <div className="relative w-full">
-                     <input type={showPwdConfirm ? "text" : "password"} required value={pwdForm.confirm} onChange={e => setPwdForm({...pwdForm, confirm: e.target.value})} className="w-full bg-black/50 border border-zinc-700 p-3 pr-10 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385] shadow-inner" />
-                     <button type="button" onClick={() => setShowPwdConfirm(!showPwdConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">{showPwdConfirm ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
+                     <input type={showPwdConfirm ? "text" : "password"} required value={pwdForm.confirm} onChange={e => setPwdForm({...pwdForm, confirm: e.target.value})} className="admin-5d-input w-full p-2.5 pr-10 text-sm" />
+                     <button type="button" onClick={() => setShowPwdConfirm(!showPwdConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f2942]">{showPwdConfirm ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
                   </div>
                </div>
-               <button type="submit" className="w-full mt-2 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-3 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">Submit</button>
+               <button type="submit" className="a5d-btn a5d-teal w-full py-2.5 text-sm">Submit</button>
              </form>
           </div>
         </div>
@@ -6515,48 +6425,52 @@ export default function SweetieWorldApp() {
 
       {/* Auth Modal (With Eye Icon and Remember Me) */}
       {authModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans">
-          <div className="bg-gradient-to-b from-[#3e1717] via-[#2b0303] to-[#1a0101] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-            <button onClick={() => {setAuthModalOpen(false); setShowAuthPassword(false);}} className="absolute top-4 right-4 text-white/70 hover:text-white"><X className="w-5 h-5" /></button>
-            <h3 className="text-2xl font-black text-[#fcd385] mb-6 text-center tracking-wide drop-shadow-md">
-              {authMode === 'login' ? t.loginBtn : authMode === 'register' ? t.signUpBtn : t.getpwd}
-            </h3>
-            {authError && <div className="bg-red-900/30 border border-red-500/50 text-red-200 text-xs p-2 rounded mb-4 text-center">{authError}</div>}
-            <form onSubmit={handleAuthSubmit} className="space-y-4">
-              <input type="text" required placeholder={authMode === 'login' ? t.email : "Username"} value={authForm.username} onChange={e => setAuthForm({...authForm, username: e.target.value})} className="w-full bg-black/40 border border-zinc-700/50 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
-              {(authMode === 'register' || authMode === 'forgot') && (
-                <input type="email" required placeholder="Email (Gmail)" value={authForm.email} onChange={e => setAuthForm({...authForm, email: e.target.value})} className="w-full bg-black/40 border border-zinc-700/50 p-3 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
-              )}
-              {(authMode === 'login' || authMode === 'register') && (
-                <div className="relative w-full">
-                  <input type={showAuthPassword ? "text" : "password"} maxLength={30} required placeholder={t.password} value={authForm.password} onChange={e => setAuthForm({...authForm, password: e.target.value})} className="w-full bg-black/40 border border-zinc-700/50 p-3 pr-10 rounded-lg text-white text-sm focus:outline-none focus:border-[#fcd385]" />
-                  <button type="button" onClick={() => setShowAuthPassword(!showAuthPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">
-                    {showAuthPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
-                  </button>
-                </div>
-              )}
-              
-              {/* Remember Me Checkbox */}
-              {(authMode === 'login' || authMode === 'register') && (
-                <div className="flex items-center gap-2 mb-2">
-                  <input type="checkbox" id="rememberMe" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} className="w-4 h-4 cursor-pointer accent-[#fcd385] rounded border-zinc-700" />
-                  <label htmlFor="rememberMe" className="text-xs text-zinc-300 cursor-pointer select-none">{t.rememberMe}</label>
-                </div>
-              )}
+        <div className="admin-modal-5d fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white tracking-wide flex items-center gap-2">
+                <User className="w-5 h-5 text-[#38bdf8]"/>
+                {authMode === 'login' ? t.loginBtn : authMode === 'register' ? t.signUpBtn : t.getpwd}
+              </h3>
+              <button onClick={() => {setAuthModalOpen(false); setShowAuthPassword(false);}} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5 bg-white">
+              {authError && <div className="bg-[#fef2f2] border border-[#fca5a5] text-[#991b1b] text-xs font-semibold p-2.5 rounded-lg mb-4 text-center">{authError}</div>}
+              <form onSubmit={handleAuthSubmit} className="space-y-4">
+                <input type="text" required placeholder={authMode === 'login' ? t.email : "Username"} value={authForm.username} onChange={e => setAuthForm({...authForm, username: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" />
+                {(authMode === 'register' || authMode === 'forgot') && (
+                  <input type="email" required placeholder="Email (Gmail)" value={authForm.email} onChange={e => setAuthForm({...authForm, email: e.target.value})} className="admin-5d-input w-full p-2.5 text-sm" />
+                )}
+                {(authMode === 'login' || authMode === 'register') && (
+                  <div className="relative w-full">
+                    <input type={showAuthPassword ? "text" : "password"} maxLength={30} required placeholder={t.password} value={authForm.password} onChange={e => setAuthForm({...authForm, password: e.target.value})} className="admin-5d-input w-full p-2.5 pr-10 text-sm" />
+                    <button type="button" onClick={() => setShowAuthPassword(!showAuthPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f2942]">
+                      {showAuthPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
+                    </button>
+                  </div>
+                )}
 
-              <button type="submit" className={`w-full font-black py-3 rounded-xl shadow-[0_4px_0_rgba(0,0,0,0.5)] active:shadow-none active:translate-y-1 transition-all tracking-wide ${
-                authMode === 'register' ? 'border border-[#fcd385] text-[#fcd385] bg-black/50' : 'bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717]'
-              }`}>{authMode === 'login' ? t.loginBtn : authMode === 'register' ? t.signUpBtn : t.getpwd}</button>
-            </form>
-            <div className="mt-6 text-center text-xs space-y-2 text-white/80">
-              {authMode === 'login' ? (
-                <>
-                  <p className="hover:text-white cursor-pointer" onClick={() => {setAuthError(''); setAuthMode('forgot'); setShowAuthPassword(false);}}>{t.forgotPwd}</p>
-                  <p>{t.noAccount} <span className="text-[#fcd385] font-bold cursor-pointer underline" onClick={() => {setAuthError(''); setAuthMode('register'); setShowAuthPassword(false);}}>{t.signUpBtn}</span></p>
-                </>
-              ) : (
-                <p>{t.backTo} <span className="text-[#fcd385] font-bold cursor-pointer underline" onClick={() => {setAuthError(''); setAuthMode('login'); setShowAuthPassword(false);}}>{t.loginBtn}</span></p>
-              )}
+                {(authMode === 'login' || authMode === 'register') && (
+                  <div className="flex items-center gap-2 mb-1">
+                    <input type="checkbox" id="rememberMe" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} className="w-4 h-4 cursor-pointer accent-[#0284c7] rounded" />
+                    <label htmlFor="rememberMe" className="text-xs text-[#334e68] cursor-pointer select-none">{t.rememberMe}</label>
+                  </div>
+                )}
+
+                <button type="submit" className={`a5d-btn w-full py-2.5 text-sm ${authMode === 'register' ? 'a5d-teal' : 'a5d-blue'}`}>
+                  {authMode === 'login' ? t.loginBtn : authMode === 'register' ? t.signUpBtn : t.getpwd}
+                </button>
+              </form>
+              <div className="mt-5 pt-4 border-t border-[#e2ebf4] text-center text-xs space-y-2 text-[#486581]">
+                {authMode === 'login' ? (
+                  <>
+                    <p className="hover:text-[#0284c7] cursor-pointer font-semibold" onClick={() => {setAuthError(''); setAuthMode('forgot'); setShowAuthPassword(false);}}>{t.forgotPwd}</p>
+                    <p>{t.noAccount} <span className="text-[#0284c7] font-bold cursor-pointer underline" onClick={() => {setAuthError(''); setAuthMode('register'); setShowAuthPassword(false);}}>{t.signUpBtn}</span></p>
+                  </>
+                ) : (
+                  <p>{t.backTo} <span className="text-[#0284c7] font-bold cursor-pointer underline" onClick={() => {setAuthError(''); setAuthMode('login'); setShowAuthPassword(false);}}>{t.loginBtn}</span></p>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -6564,32 +6478,29 @@ export default function SweetieWorldApp() {
 
       {/* Schedule Alert Modal */}
       {scheduleAlert && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-            <button onClick={() => setScheduleAlert(null)} className="absolute top-4 right-4 text-white/50 hover:text-white"><X className="w-5 h-5" /></button>
-            <div className="w-12 h-12 rounded-full bg-red-900/50 flex items-center justify-center mx-auto mb-4 border border-red-500/30 shadow-inner">
-               <Clock className="w-6 h-6 text-[#fcd385]" />
+        <div className="admin-modal-5d fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-md">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+            <div className="admin-modal-hdr px-5 py-3.5 flex items-center justify-between" style={{ borderBottomColor: '#d97706' }}>
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Clock className="w-5 h-5 text-[#fcd34d]"/> Release Schedule</h3>
+              <button onClick={() => setScheduleAlert(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
-            <div className="text-center mb-6 space-y-4">
+            <div className="p-5 bg-white text-center space-y-3">
                {scheduleAlert.show.vipTelegramLink ? (
                   <>
-                     {/* VIP Link ရှိသော ကားများအတွက် (ယခင်အတိုင်း) */}
-                     <p className="text-white font-bold leading-relaxed text-sm">{TRANSLATIONS.en.alertNotReleased} <span className="text-[#fcd385]">{scheduleAlert.date}</span>. {TRANSLATIONS.en.alertOrJoinVip}</p>
-                     <p className="text-zinc-300 font-bold leading-relaxed text-sm border-t border-zinc-700 pt-4">{TRANSLATIONS.mm.alertNotReleased} <span className="text-[#fcd385]">{scheduleAlert.date}</span> {TRANSLATIONS.mm.alertOrJoinVip}</p>
+                     <p className="text-[#0f2942] font-semibold leading-relaxed text-sm">{TRANSLATIONS.en.alertNotReleased} <span className="text-[#b45309] font-bold">{scheduleAlert.date}</span>. {TRANSLATIONS.en.alertOrJoinVip}</p>
+                     <p className="text-[#334155] font-semibold leading-relaxed text-sm border-t border-[#e2ebf4] pt-3">{TRANSLATIONS.mm.alertNotReleased} <span className="text-[#b45309] font-bold">{scheduleAlert.date}</span> {TRANSLATIONS.mm.alertOrJoinVip}</p>
                   </>
                ) : (
                   <>
-                     {/* VIP Link မရှိသော Free ကားများအတွက် သီးသန့်စာသား */}
-                     <p className="text-white font-bold leading-relaxed text-sm">Not released yet! Please wait for the update.</p>
-                     <p className="text-zinc-300 font-bold leading-relaxed text-sm border-t border-zinc-700 pt-4">မကြာမီ တင်ပေးသွားမည်ဖြစ်ပါသဖြင့် {scheduleAlert.date && <><span className="text-[#fcd385]">{scheduleAlert.date}</span> အထိ</>} ခေတ္တစောင့်မျှော်ပေးပါ။</p>
+                     <p className="text-[#0f2942] font-semibold leading-relaxed text-sm">Not released yet! Please wait for the update.</p>
+                     <p className="text-[#334155] font-semibold leading-relaxed text-sm border-t border-[#e2ebf4] pt-3">မကြာမီ တင်ပေးသွားမည်ဖြစ်ပါသဖြင့် {scheduleAlert.date && <><span className="text-[#b45309] font-bold">{scheduleAlert.date}</span> အထိ</>} ခေတ္တစောင့်မျှော်ပေးပါ။</p>
                   </>
                )}
             </div>
-            <div className="flex gap-3">
-              <button onClick={() => setScheduleAlert(null)} className="flex-1 bg-zinc-800 text-white font-bold py-2.5 rounded-xl shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1 transition-all">OK</button>
-              {/* VIP Link ရှိမှသာ VIP ဝင်မည် ခလုတ်ကို ပြပေးမည် */}
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
+              <button onClick={() => setScheduleAlert(null)} className="a5d-btn a5d-slate flex-1 py-2.5 text-sm">OK</button>
               {scheduleAlert.show.vipTelegramLink && (
-                 <button onClick={() => {setScheduleAlert(null); setVipModalShow(scheduleAlert.show);}} className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-2.5 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">{t.joinVip}</button>
+                 <button onClick={() => {setScheduleAlert(null); setVipModalShow(scheduleAlert.show);}} className="a5d-btn a5d-amber flex-1 py-2.5 text-sm">{t.joinVip}</button>
               )}
             </div>
           </div>
@@ -6599,23 +6510,23 @@ export default function SweetieWorldApp() {
 
 {/* NEW VIP PAYMENT MODAL */}
       {vipModalShow && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-            <button onClick={() => setVipModalShow(null)} className="absolute top-4 right-4 text-white/50 hover:text-white"><X className="w-5 h-5"/></button>
-            <div className="w-16 h-16 rounded-full bg-[#fcd385]/10 flex items-center justify-center mx-auto mb-4 border border-[#fcd385]/30 shadow-inner">
-               <Sparkles className="w-8 h-8 text-[#fcd385]" />
+        <div className="admin-modal-5d fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-md">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between" style={{ borderBottomColor: '#d97706' }}>
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Sparkles className="w-5 h-5 text-[#fcd34d]"/> {t.unlockAll}</h3>
+              <button onClick={() => setVipModalShow(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
             </div>
-            <h3 className="text-xl font-black text-white mb-2 text-center">{t.unlockAll}</h3>
-            <p className="text-sm text-zinc-400 mb-6 text-center">{t.unlockDesc}</p>
+            <div className="p-5 bg-white">
+            <p className="text-sm text-[#486581] mb-4 text-center">{t.unlockDesc}</p>
             
-            <div className="bg-black/50 border border-zinc-800 rounded-xl p-4 mb-6">
+            <div className="bg-[#f4f8fc] border border-[#c5d6e8] rounded-xl p-4 mb-5">
                <div className="flex justify-between items-center mb-2">
-                  <span className="text-zinc-400 text-sm">{t.required}</span>
-                  <span className="text-[#fcd385] font-black">{getRequiredPoints(vipModalShow)} {t.pts}</span>
+                  <span className="text-[#486581] text-sm font-semibold">{t.required}</span>
+                  <span className="text-[#b45309] font-bold">{getRequiredPoints(vipModalShow)} {t.pts}</span>
                </div>
-               <div className="flex justify-between items-center border-t border-zinc-800 pt-2">
-                  <span className="text-zinc-400 text-sm">{t.balance}</span>
-                  <span className={`${(currentUser?.points || 0) >= getRequiredPoints(vipModalShow) ? 'text-emerald-400' : 'text-red-400'} font-black`}>
+               <div className="flex justify-between items-center border-t border-[#d5e1ee] pt-2">
+                  <span className="text-[#486581] text-sm font-semibold">{t.balance}</span>
+                  <span className={`${(currentUser?.points || 0) >= getRequiredPoints(vipModalShow) ? 'text-[#047857]' : 'text-[#b91c1c]'} font-bold`}>
                      {currentUser?.points || 0} {t.pts}
                   </span>
                </div>
@@ -6623,7 +6534,7 @@ export default function SweetieWorldApp() {
 
             {currentUser ? (
               <div className="flex gap-3">
-                <button onClick={() => setVipModalShow(null)} className="px-6 bg-zinc-700 text-white font-bold py-3 rounded-lg hover:brightness-110 transition-all shadow-[0_4px_0_#3f3f46] active:shadow-none active:translate-y-1">{t.cancelBtn}</button>
+                <button onClick={() => setVipModalShow(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
                 <button 
                   disabled={isBuyingVip}
                   onClick={async () => {
@@ -6734,38 +6645,39 @@ export default function SweetieWorldApp() {
                       setIsBuyingVip(false);
                     }
                   }} 
-                  className="flex-1 bg-gradient-to-r from-[#fcd385] to-[#d4af37] disabled:opacity-50 text-[#3e1717] font-black py-3 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all flex items-center justify-center gap-2">
+                  className="a5d-btn a5d-amber flex-1 py-2.5 text-sm">
                    <Unlock className="w-4 h-4"/> {isBuyingVip ? 'Processing...' : t.unlockBtn}
                 </button>
               </div>
             ) : (
-              <button onClick={() => {setVipModalShow(null); setAuthMode('login'); setAuthModalOpen(true);}} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-3 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">
+              <button onClick={() => {setVipModalShow(null); setAuthMode('login'); setAuthModalOpen(true);}} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
                  {t.loginBtn}
               </button>
             )}
+            </div>
           </div>
         </div>
       )}
 	
       {/* NEW MINI SERIES PAYMENT MODAL (Pay-Per-Ep) */}
       {miniVipModalShow && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md font-sans">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-purple-500/30 rounded-2xl w-full max-w-sm p-6 relative shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-            <button onClick={() => setMiniVipModalShow(null)} className="absolute top-4 right-4 text-white/50 hover:text-white"><X className="w-5 h-5"/></button>
-            <div className="w-16 h-16 rounded-full bg-purple-900/30 flex items-center justify-center mx-auto mb-4 border border-purple-500/30 shadow-inner">
-               <Lock className="w-8 h-8 text-purple-400" />
+        <div className="admin-modal-5d fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-md">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between" style={{ borderBottomColor: '#7c3aed' }}>
+              <h3 className="text-base font-bold text-white flex items-center gap-2"><Lock className="w-5 h-5 text-[#d8b4fe]"/> {miniVipModalShow.ep.epLabel} ကို ဝယ်ယူမည်</h3>
+              <button onClick={() => setMiniVipModalShow(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
             </div>
-            <h3 className="text-xl font-black text-white mb-2 text-center">{miniVipModalShow.ep.epLabel} ကို ဝယ်ယူမည်</h3>
-            <p className="text-sm text-zinc-400 mb-6 text-center">ဤအပိုင်းအား Telegram Bot မှတစ်ဆင့် တိုက်ရိုက်ပေးပို့သွားမည်ဖြစ်သည်။ (Download ခွင့်မပြုပါ)</p>
+            <div className="p-5 bg-white">
+            <p className="text-sm text-[#486581] mb-4 text-center">ဤအပိုင်းအား Telegram Bot မှတစ်ဆင့် တိုက်ရိုက်ပေးပို့သွားမည်ဖြစ်သည်။ (Download ခွင့်မပြုပါ)</p>
             
-            <div className="bg-black/50 border border-zinc-800 rounded-xl p-4 mb-6">
+            <div className="bg-[#f4f8fc] border border-[#c5d6e8] rounded-xl p-4 mb-5">
                <div className="flex justify-between items-center mb-2">
-                  <span className="text-zinc-400 text-sm">{t.required}</span>
-                  <span className="text-purple-400 font-black">{getEpPoints(miniVipModalShow.show, miniVipModalShow.ep)} {t.pts}</span>
+                  <span className="text-[#486581] text-sm font-semibold">{t.required}</span>
+                  <span className="text-[#6d28d9] font-bold">{getEpPoints(miniVipModalShow.show, miniVipModalShow.ep)} {t.pts}</span>
                </div>
-               <div className="flex justify-between items-center border-t border-zinc-800 pt-2">
-                  <span className="text-zinc-400 text-sm">{t.balance}</span>
-                  <span className={`${(currentUser?.points || 0) >= getEpPoints(miniVipModalShow.show, miniVipModalShow.ep) ? 'text-emerald-400' : 'text-red-400'} font-black`}>
+               <div className="flex justify-between items-center border-t border-[#d5e1ee] pt-2">
+                  <span className="text-[#486581] text-sm font-semibold">{t.balance}</span>
+                  <span className={`${(currentUser?.points || 0) >= getEpPoints(miniVipModalShow.show, miniVipModalShow.ep) ? 'text-[#047857]' : 'text-[#b91c1c]'} font-bold`}>
                      {currentUser?.points || 0} {t.pts}
                   </span>
                </div>
@@ -6773,7 +6685,7 @@ export default function SweetieWorldApp() {
 
             {currentUser ? (
               <div className="flex gap-3">
-                <button onClick={() => setMiniVipModalShow(null)} className="flex-1 bg-zinc-800 text-white font-bold py-3 rounded-xl transition-all">{t.cancelBtn}</button>
+                <button onClick={() => setMiniVipModalShow(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
                 <button 
                   disabled={isBuyingVip}
                   onClick={async () => {
@@ -6886,11 +6798,12 @@ export default function SweetieWorldApp() {
                       setIsBuyingVip(false);
                     }
                   }} 
-                  className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 disabled:opacity-50 text-white font-black py-3 rounded-xl transition-all flex items-center justify-center gap-2">
+                  className="a5d-btn a5d-purple flex-1 py-2.5 text-sm">
                    <Unlock className="w-4 h-4"/> {isBuyingVip ? 'Processing...' : 'ဝယ်ယူမည်'}
                 </button>
               </div>
             ) : null}
+            </div>
           </div>
         </div>
       )}
@@ -7165,30 +7078,30 @@ export default function SweetieWorldApp() {
 
       {/* --- NEW: WELCOME PROMO MODAL --- */}
       {showWelcomePromo && promotions.length > 0 && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm font-sans animate-fade-in">
-          <div className="bg-gradient-to-b from-[#2b0303] to-[#161616] border border-[#fcd385]/30 rounded-2xl w-full max-w-sm relative shadow-[0_20px_50px_rgba(0,0,0,0.9)] overflow-hidden">
-             <button onClick={() => setShowWelcomePromo(false)} className="absolute top-3 right-3 text-white/50 hover:text-white bg-black/50 p-1 rounded-full z-10"><X className="w-5 h-5"/></button>
+        <div className="admin-modal-5d fixed inset-0 z-[400] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm animate-fade-in">
+          <div className="admin-modal-shell w-full max-w-sm relative">
+             <button onClick={() => setShowWelcomePromo(false)} className="absolute top-3 right-3 text-white bg-[#1b2a3a]/85 hover:bg-[#0f2942] p-1.5 rounded-full z-10 shadow"><X className="w-4 h-4"/></button>
              
              {(() => {
                 const latestPromo = promotions[promotions.length - 1]; // နောက်ဆုံးတင်ထားသော Promotion ကိုယူမည်
                 return (
-                  <div className="flex flex-col">
+                  <div className="flex flex-col bg-white">
                      {latestPromo.image ? (
-                       <img src={latestPromo.image} alt="Promo" className="w-full h-48 object-cover border-b border-[#fcd385]/20" />
+                       <img src={latestPromo.image} alt="Promo" className="w-full h-48 object-cover border-b border-[#c5d6e8]" />
                      ) : (
-                       <div className="w-full h-32 bg-[#3e1717] flex items-center justify-center border-b border-[#fcd385]/20">
-                          <Gift className="w-12 h-12 text-[#fcd385]" />
+                       <div className="w-full h-32 bg-gradient-to-b from-[#1b2a3a] to-[#121d29] flex items-center justify-center border-b border-[#0284c7]">
+                          <Gift className="w-12 h-12 text-[#7dd3fc]" />
                        </div>
                      )}
                      <div className="p-6 text-center">
-                       <h3 className="text-xl font-black text-[#fcd385] mb-2">{lang === 'en' ? (latestPromo.title_en || latestPromo.title_mm) : (latestPromo.title_mm || latestPromo.title_en)}</h3>
-                       <p className="text-sm text-zinc-300 mb-6 line-clamp-3 leading-relaxed">{lang === 'en' ? (latestPromo.body_en || latestPromo.body_mm) : (latestPromo.body_mm || latestPromo.body_en)}</p>
+                       <h3 className="text-lg font-bold text-[#0f2942] mb-2">{lang === 'en' ? (latestPromo.title_en || latestPromo.title_mm) : (latestPromo.title_mm || latestPromo.title_en)}</h3>
+                       <p className="text-sm text-[#334155] mb-6 line-clamp-3 leading-relaxed">{lang === 'en' ? (latestPromo.body_en || latestPromo.body_mm) : (latestPromo.body_mm || latestPromo.body_en)}</p>
                        <button onClick={() => {
                           setShowWelcomePromo(false); // Box ကို ပိတ်မည်
                           setActiveTab('promo'); // Promo Menu ဆီကို ပြောင်းပေးမည်
                           setAdminDashboardOpen(false); // Admin Panel ပွင့်နေရင် ပိတ်ပေးမည်
                           window.scrollTo({top:0, behavior: 'smooth'}); // အပေါ်ဆုံးသို့ ပြန်ရွှေ့ပေးမည်
-                       }} className="w-full bg-gradient-to-r from-[#fcd385] to-[#d4af37] text-[#3e1717] font-black py-3 rounded-xl shadow-[0_4px_0_#a88621] active:shadow-none active:translate-y-1 transition-all">
+                       }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
                           {lang === 'en' ? 'View Details' : 'အသေးစိတ် ကြည့်ရန်'}
                        </button>
                      </div>
