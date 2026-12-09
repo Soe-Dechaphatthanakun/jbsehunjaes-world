@@ -2410,7 +2410,7 @@ export default function SweetieWorldApp() {
           cursor: not-allowed;
         }
 
-        /* Static 5D Embossed Glossy Buttons (No Border-Shifting Hover) */
+        /* Static 5D Embossed Glossy Buttons (No Border-Shifting Hover, Clean Text Wrap) */
         .a5d-btn {
           display: inline-flex;
           align-items: center;
@@ -2420,11 +2420,18 @@ export default function SweetieWorldApp() {
           font-weight: 600;
           cursor: pointer;
           color: #ffffff;
-          white-space: nowrap;
+          white-space: normal;
+          text-align: center;
+          line-height: 1.35;
+          max-width: 100%;
+          box-sizing: border-box;
+          overflow-wrap: break-word;
+          word-break: break-word;
           user-select: none;
           text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
           transition: filter 0.14s ease, box-shadow 0.14s ease;
         }
+        .a5d-btn.whitespace-nowrap { white-space: nowrap; }
         .a5d-btn:hover:not(:disabled) { filter: brightness(1.07); }
         .a5d-btn:disabled { opacity: 0.48; cursor: not-allowed; filter: grayscale(0.35); }
 
@@ -2507,8 +2514,10 @@ export default function SweetieWorldApp() {
           justify-content: space-between;
           gap: 10px;
           font-size: 13.5px;
+          line-height: 1.35;
           font-weight: 500;
           cursor: pointer;
+          overflow-wrap: break-word;
           transition: filter 0.14s ease, box-shadow 0.14s ease;
         }
         .admin-nav-btn.is-active { font-weight: 700; }
@@ -2592,6 +2601,8 @@ export default function SweetieWorldApp() {
           flex-direction: column;
           justify-content: space-between;
           gap: 12px;
+          min-width: 0;
+          overflow-wrap: break-word;
           transition: filter 0.14s ease, box-shadow 0.14s ease;
         }
         .a5d-set-box:hover { filter: brightness(0.98); }
@@ -5702,8 +5713,8 @@ export default function SweetieWorldApp() {
               </div>
               
               <div className="p-5 flex-1 overflow-y-auto custom-scrollbar flex flex-col bg-[#f4f8fb]">
-                 <p className="text-sm text-[#334155] mb-5 leading-relaxed">{selectedShow.description}</p>
-                 <h3 className="text-lg font-bold text-[#0f2942] mb-4 border-l-4 border-[#0284c7] pl-3">{t.episodes}</h3>
+                 {selectedShow.description && <p className="text-sm text-[#334155] mb-4 leading-relaxed">{selectedShow.description}</p>}
+                 <h3 className="text-lg font-bold text-[#0f2942] mb-4 border-l-4 border-[#0284c7] pl-3 leading-normal">{t.episodes}</h3>
                  {selectedShow.isLite && (
                    <div className="py-10 flex flex-col items-center justify-center text-[#0284c7] gap-2">
                      <RefreshCw className="w-6 h-6 animate-spin" />
@@ -5712,7 +5723,7 @@ export default function SweetieWorldApp() {
                  )}
                  
                  {/* RECREATED EXACT EPISODE GRID FROM SCREENSHOT */}
-			<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+			<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 items-stretch">
 			{selectedShow.episodes.map((ep, idx) => {
                       const isReleased = ep.links && ep.links.length > 0;
                       const isVipOnly = ep.isVipOnly;
@@ -5729,7 +5740,7 @@ export default function SweetieWorldApp() {
                       const showAsAvailable = (isReleased && (!isVipOnly || isVipUnlocked)) || (isVipOnly && !isLongSeries && isVipUnlocked);
 
                       return (
-                        <div key={idx} className="flex flex-col gap-1">
+                        <div key={idx} className="flex flex-col gap-1.5 h-full min-w-0">
                           <button onClick={async () => {
                              if (!currentUser) { setAuthMode('login'); setAuthModalOpen(true); return; }
 
@@ -5797,7 +5808,7 @@ export default function SweetieWorldApp() {
                                    setScheduleAlert({isOpen: true, date: ep.releaseDate, show: selectedShow});
                                 }
                              }
-                          }} className={`group p-3 rounded-2xl border flex flex-col items-center justify-center gap-2 transition-all duration-150 ${
+                          }} className={`group w-full flex-1 p-3 rounded-2xl border flex flex-col items-center justify-between gap-2.5 overflow-hidden transition-all duration-150 ${
                             showAsAvailable
                               ? 'bg-white border-[#7dd3fc] shadow-[0_4px_0_#bae6fd,0_6px_14px_rgba(2,132,199,0.12)] hover:border-[#0284c7]'
                               : isVipUnlocked
@@ -5808,8 +5819,8 @@ export default function SweetieWorldApp() {
                               ? 'bg-[#faf5ff] border-[#c084fc] shadow-[0_4px_0_#e9d5ff,0_6px_14px_rgba(124,58,237,0.12)]'
                               : 'bg-white border-[#cbd5e1] shadow-[0_4px_0_#cbd5e1]'
                           }`}>
-                             <span className="font-bold text-sm text-[#0f2942] tracking-wide">{ep.epLabel}</span>
-                             <div className={`text-xs px-2.5 py-2 rounded-xl font-semibold w-full text-center tracking-wide transition-all duration-150 ${
+                             <span className="font-bold text-sm text-[#0f2942] tracking-wide text-center leading-tight">{ep.epLabel}</span>
+                             <div className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold leading-snug text-center transition-all duration-150 ${
                                showAsAvailable
                                  ? 'a5d-btn a5d-blue'
                                  : isVipUnlocked
@@ -5823,7 +5834,7 @@ export default function SweetieWorldApp() {
                                 {showAsAvailable ? t.watchBtn : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
                              </div>
                           </button>
-                          {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[11px] text-[#486581] font-semibold text-center mt-1">{ep.releaseDate}</span>}
+                          {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[11px] text-[#486581] font-semibold text-center leading-tight px-1">{ep.releaseDate}</span>}
                         </div>
                       )
                    })}
