@@ -85,7 +85,7 @@ const INITIAL_PROVIDERS = {
 
 const INITIAL_CATEGORIES = ['All']; 
 const INITIAL_PLATFORMS = ['Facebook', 'Telegram', 'Viber', 'Drive', 'Other']; 
-const LONG_SERIES_LOG_URL = "https://script.google.com/macros/s/AKfycbyGKWu1xmvxyFWCLAiGRyoe8foFbcCdpRvUG4__IdUv5EmxRC1QWFypUeli22vm3smWEg/exec"; // ⚠️ 5-in-1 Web App URL (/exec)
+const LONG_SERIES_LOG_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ 5-in-1 Web App URL (/exec)
 const LONG_SERIES_LOG_SECRET = "long-series-log-2026"; // ⚠️ Code.gs မှ SECRET_KEY နှင့် တူညီရမည် 
 
 
