@@ -50,7 +50,7 @@ interface ContentItem { id: string; title_en: string; body_en: string; title_mm:
 interface PromoItem { id: string; title_en: string; body_en: string; title_mm: string; body_mm: string; image?: string; }
 interface SocialLink { id: string; platform: string; url: string; logo?: string; }
 interface FreePrivateChannel { id: string; channelId: string; name: string; inviteUrl: string; }
-interface SiteConfig { marqueeEn: string; marqueeMm: string; depositGuideEn: string; depositGuideMm: string; paymentWarningEn: string; paymentWarningMm: string; socialLinks: SocialLink[]; categoryImages?: Record<string, string>; freePrivateChannels?: FreePrivateChannel[]; }
+interface SiteConfig { marqueeEn: string; marqueeMm: string; depositGuideEn: string; depositGuideMm: string; paymentWarningEn: string; paymentWarningMm: string; socialLinks: SocialLink[]; categoryImages?: Record<string, string>; freePrivateChannels?: FreePrivateChannel[]; autoRotateEnabled?: boolean; autoRotateDays?: number; autoRotateBatch?: number; lastAutoRotateAt?: string; lastAutoRotateDate?: string; lastRotatedTitles?: string[]; }
 interface NotificationData { id: string; targetUser: string; message: string; detail?: string; date: string; isRead: boolean; actionType: 'point_request' | 'point_approve' | 'point_reject' | 'admin_edit' | 'new_user' | 'new_upload' | 'ep_update'; readBy?: string[]; }
 interface AdminLogData { id: string; adminName: string; targetUser: string; action: string; remark: string; date: string; }
 
@@ -391,6 +391,10 @@ export default function SweetieWorldApp() {
   const [adminSummary, setAdminSummary] = useState<Record<string, {count: number, shows: VideoCardData[]}>>({});
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [isOptimizing, setIsOptimizing] = useState(false);
+  // 10-Day Cycle Auto-Rotate States (Admin-Only, 0% Extra User Read/Bandwidth)
+  const [isRotatingShows, setIsRotatingShows] = useState(false);
+  const isRotatingRef = useRef(false);
+  const autoRotateCheckedRef = useRef(false);
 
   // NEW: Generate Summary Function (Upgraded for Edit)
   const handleGenerateSummary = async () => {
@@ -1461,6 +1465,146 @@ export default function SweetieWorldApp() {
       showToast("Settings သိမ်းဆည်းရာတွင် အမှားအယွင်းရှိနေပါသည်။");
     }
   };
+
+  // =========================================================================
+  // 10-DAY CYCLE AUTO-ROTATE & ADMIN 1-CLICK ROTATE (ZERO EXTRA USER BANDWIDTH)
+  // =========================================================================
+  const getLocalDateKey = () => {
+    const d = new Date();
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+
+  const handleSaveRotateConfig = async (override?: Partial<SiteConfig>, silent = false) => {
+    const merged: SiteConfig = {
+      ...siteConfig,
+      autoRotateDays: Math.max(1, Number(override?.autoRotateDays ?? siteConfig.autoRotateDays ?? 10) || 10),
+      autoRotateBatch: Math.min(10, Math.max(1, Number(override?.autoRotateBatch ?? siteConfig.autoRotateBatch ?? 5) || 5)),
+      ...(override || {})
+    };
+    setSiteConfig(merged);
+    try {
+      await setDoc(doc(db, "SiteData", "siteConfig"), { data: merged });
+      if (!silent) {
+        showToast(lang === 'en' ? 'Auto-Rotate settings saved ✓' : 'Auto-Rotate အပြင်အဆင် သိမ်းဆည်းပြီးပါပြီ ✓');
+      }
+    } catch (error) {
+      console.error("Save rotate config error:", error);
+      if (!silent) showToast("Settings သိမ်းဆည်းရာတွင် အမှားအယွင်းရှိနေပါသည်။");
+    }
+  };
+
+  const handleRotateOldShows = async (isAuto = false, customDays?: number, customBatch?: number) => {
+    if (currentUser?.role !== 'admin') return;
+    if (isRotatingRef.current) return;
+
+    const cycleDays = Math.max(1, Number(customDays ?? siteConfig.autoRotateDays ?? 10) || 10);
+    const batchSize = Math.min(10, Math.max(1, Number(customBatch ?? siteConfig.autoRotateBatch ?? 5) || 5));
+    const todayKey = getLocalDateKey();
+
+    isRotatingRef.current = true;
+    setIsRotatingShows(true);
+    isSyncing.current = true;
+
+    try {
+      const cutoffIso = new Date(Date.now() - cycleDays * 24 * 60 * 60 * 1000).toISOString();
+      // Single-field query on updatedAt: ONLY reads `batchSize` oldest shows (NO full scan, NO composite index!)
+      const rotateQ = query(
+        collection(db, "Shows"),
+        where("updatedAt", "<=", cutoffIso),
+        orderBy("updatedAt", "asc"),
+        limit(batchSize)
+      );
+      const snap = await getDocs(rotateQ);
+
+      if (snap.empty) {
+        if (isAuto) {
+          const nextCfg: SiteConfig = { ...siteConfig, lastAutoRotateDate: todayKey };
+          setSiteConfig(nextCfg);
+          await setDoc(doc(db, "SiteData", "siteConfig"), { data: nextCfg });
+        } else {
+          showToast(
+            lang === 'en'
+              ? `No shows older than ${cycleDays} days found.`
+              : `${cycleDays} ရက်ကျော်ပြီးသော ဇာတ်ကားဟောင်း မရှိသေးပါ။`
+          );
+        }
+        return;
+      }
+
+      const nowMs = Date.now();
+      const rotatedTitles: string[] = [];
+      const rotatedUpdatedMap: Record<string, string> = {};
+
+      await Promise.all(
+        snap.docs.map((d, idx) => {
+          const data = d.data() as VideoCardData;
+          const newUpdatedAt = new Date(nowMs - idx * 1000).toISOString();
+          rotatedUpdatedMap[d.id] = newUpdatedAt;
+          rotatedTitles.push(data.title_mm || data.title_en || d.id);
+          // Merge ONLY `updatedAt` — episodes, links, VIP, tags, keywords remain 100% untouched
+          return setDoc(doc(db, "Shows", d.id), { updatedAt: newUpdatedAt }, { merge: true });
+        })
+      );
+
+      categoryCacheRef.current = {};
+      showDetailCacheRef.current = {};
+      const freshLatest = await refreshLatestShowsDoc();
+
+      const nextCfg: SiteConfig = {
+        ...siteConfig,
+        autoRotateDays: cycleDays,
+        autoRotateBatch: batchSize,
+        lastAutoRotateAt: new Date(nowMs).toISOString(),
+        lastAutoRotateDate: todayKey,
+        lastRotatedTitles: rotatedTitles
+      };
+      setSiteConfig(nextCfg);
+      await setDoc(doc(db, "SiteData", "siteConfig"), { data: nextCfg });
+
+      if (freshLatest && activeCategory === 'Latest Releases' && !searchQuery.trim() && !adminDashboardOpen) {
+        setShows(freshLatest);
+      } else {
+        setShows(prev => {
+          const updated = prev.map(s => (rotatedUpdatedMap[s.id] ? { ...s, updatedAt: rotatedUpdatedMap[s.id] } : s));
+          return updated.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+        });
+      }
+
+      showToast(
+        lang === 'en'
+          ? `${isAuto ? 'Auto-Rotated' : 'Rotated'} ${rotatedTitles.length} show(s) (${cycleDays}+ days old) to front ✓`
+          : `${cycleDays} ရက်ကျော် ဇာတ်ကား (${rotatedTitles.length}) ကားကို ရှေ့ဆုံးပြန်တင်ပြီးပါပြီ ✓`
+      );
+    } catch (error) {
+      console.error("Rotate old shows error:", error);
+      if (!isAuto) {
+        showToast(lang === 'en' ? 'Error rotating shows.' : 'ဇာတ်ကားလှည့်တင်ရာတွင် အမှားအယွင်းရှိနေပါသည်။');
+      }
+    } finally {
+      isRotatingRef.current = false;
+      setIsRotatingShows(false);
+      isSyncing.current = false;
+    }
+  };
+
+  // Daily Auto-Rotate Trigger: Runs ONLY when Admin opens/logs into the site (Max 1x per day, 0 cost for normal users)
+  useEffect(() => {
+    if (isInitialLoad || !isDataFetched) return;
+    if (currentUser?.role !== 'admin') return;
+    if (autoRotateCheckedRef.current) return;
+
+    autoRotateCheckedRef.current = true;
+    if (!siteConfig.autoRotateEnabled) return;
+
+    const todayKey = getLocalDateKey();
+    if (siteConfig.lastAutoRotateDate === todayKey) return;
+
+    const timer = setTimeout(() => {
+      handleRotateOldShows(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [isInitialLoad, isDataFetched, currentUser?.username, currentUser?.role]);
 
   // NEW: Direct Link ဖြင့် ဝင်လာပါက လက်ရှိ ၁၀ ကားထဲမပါလျှင် Database မှ အဟောင်းကားကို တိုက်ရိုက်လှမ်းဆွဲမည့် စနစ်
   useEffect(() => {
@@ -5304,6 +5448,139 @@ export default function SweetieWorldApp() {
                          ))}
                       </div>
                    )}
+                </div>
+
+                {/* 10-Day Cycle Auto-Rotate & 1-Click Rotate Control Card */}
+                <div className="admin-5d-card p-5 border-l-4 border-l-[#d97706] space-y-4">
+                   <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                      <div>
+                         <h4 className="text-base font-bold text-[#0f3d56] flex items-center gap-2">
+                           <RefreshCw className="w-4 h-4 text-[#d97706]" />
+                           {lang === 'en'
+                             ? '10-Day Cycle Auto-Rotate (Bump Old Shows to Front)'
+                             : '10-Day Cycle Auto-Rotate (ဇာတ်ကားဟောင်းများ ရှေ့ပြန်တင်စနစ်)'}
+                         </h4>
+                         <p className="text-xs text-[#5d738a] mt-1 leading-relaxed">
+                           {lang === 'en'
+                             ? '0% extra user bandwidth/reads. Only fetches & bumps the oldest shows past the cycle days to the top of Latest Releases.'
+                             : 'User ဘက် Bandwidth / Read 0% အပိုမကုန်ပါ။ သတ်မှတ်ရက်ကျော်သွားသော အဟောင်းဆုံးကားများကိုသာ ရှေ့ဆုံး (Latest Releases) သို့ ပြန်တင်ပေးမည်။'}
+                         </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveRotateConfig({ autoRotateEnabled: !siteConfig.autoRotateEnabled })}
+                          className={`a5d-btn px-4 py-2 text-xs flex-1 sm:flex-none ${siteConfig.autoRotateEnabled ? 'a5d-green' : 'a5d-slate'}`}
+                        >
+                          {siteConfig.autoRotateEnabled
+                            ? (lang === 'en' ? '✓ Daily Auto-Rotate: ON' : '✓ နေ့စဉ် Auto-Rotate: ဖွင့်ထားသည်')
+                            : (lang === 'en' ? 'Daily Auto-Rotate: OFF' : 'နေ့စဉ် Auto-Rotate: ပိတ်ထားသည်')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRotatingShows}
+                          onClick={() => handleRotateOldShows(false)}
+                          className="a5d-btn a5d-amber px-4 py-2 text-xs flex-1 sm:flex-none"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${isRotatingShows ? 'animate-spin' : ''}`} />
+                          {isRotatingShows
+                            ? (lang === 'en' ? 'Rotating...' : 'တင်နေသည်...')
+                            : (lang === 'en' ? 'Rotate Now (1-Click)' : 'အခုချက်ချင်း ရှေ့ပြန်တင်မည်')}
+                        </button>
+                      </div>
+                   </div>
+
+                   <div className="admin-5d-basin p-3.5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Cycle Days Setting */}
+                      <div className="space-y-2">
+                         <label className="block text-xs font-bold text-[#0f3d56]">
+                           {lang === 'en' ? 'Cycle Days (Shows older than X days)' : 'သတ်မှတ်ရက် (ဘယ်နှရက်ကျော်ကားများကို ပြန်တင်မလဲ)'}
+                         </label>
+                         <div className="flex flex-wrap items-center gap-2">
+                           <input
+                             type="number"
+                             min="1"
+                             max="365"
+                             value={siteConfig.autoRotateDays ?? 10}
+                             onChange={e => setSiteConfig({ ...siteConfig, autoRotateDays: Math.max(1, Number(e.target.value) || 1) })}
+                             className="admin-5d-input w-20 px-2.5 py-1.5 text-xs font-semibold"
+                           />
+                           {[7, 10, 14, 30].map(d => (
+                             <button
+                               key={d}
+                               type="button"
+                               onClick={() => setSiteConfig({ ...siteConfig, autoRotateDays: d })}
+                               className={`a5d-pill px-2.5 py-1 text-xs ${(siteConfig.autoRotateDays ?? 10) === d ? 'active' : ''}`}
+                             >
+                               {d} {lang === 'en' ? 'days' : 'ရက်'}
+                             </button>
+                           ))}
+                         </div>
+                      </div>
+
+                      {/* Batch Size Setting */}
+                      <div className="space-y-2">
+                         <label className="block text-xs font-bold text-[#0f3d56]">
+                           {lang === 'en' ? 'Shows per Rotate (Max 10)' : 'တစ်ကြိမ်လှည့်လျှင် တင်မည့်ကားအရေအတွက် (အများဆုံး ၁၀)'}
+                         </label>
+                         <div className="flex flex-wrap items-center gap-2">
+                           <input
+                             type="number"
+                             min="1"
+                             max="10"
+                             value={siteConfig.autoRotateBatch ?? 5}
+                             onChange={e => setSiteConfig({ ...siteConfig, autoRotateBatch: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })}
+                             className="admin-5d-input w-20 px-2.5 py-1.5 text-xs font-semibold"
+                           />
+                           {[3, 5, 8, 10].map(b => (
+                             <button
+                               key={b}
+                               type="button"
+                               onClick={() => setSiteConfig({ ...siteConfig, autoRotateBatch: b })}
+                               className={`a5d-pill px-2.5 py-1 text-xs ${(siteConfig.autoRotateBatch ?? 5) === b ? 'active' : ''}`}
+                             >
+                               {b} {lang === 'en' ? 'shows' : 'ကား'}
+                             </button>
+                           ))}
+                           <button
+                             type="button"
+                             onClick={() => handleSaveRotateConfig()}
+                             className="a5d-btn a5d-teal px-3.5 py-1.5 text-xs ml-auto"
+                           >
+                             💾 {lang === 'en' ? 'Save' : 'သိမ်းမည်'}
+                           </button>
+                         </div>
+                      </div>
+                   </div>
+
+                   {/* Status & Last Rotated Titles */}
+                   <div className="flex flex-col gap-2 text-xs text-[#334e68] bg-[#f8fbfe] border border-[#d5e1ee] rounded-xl p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <strong>{lang === 'en' ? 'Last Rotated:' : 'နောက်ဆုံးလှည့်တင်ခဲ့ချိန်:'}</strong>{' '}
+                          <span className="font-mono text-[#0369a1]">
+                            {siteConfig.lastAutoRotateAt ? formatDateTime(siteConfig.lastAutoRotateAt) : (lang === 'en' ? 'Never' : 'မလုပ်ရသေးပါ')}
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-semibold bg-[#ecfdf5] text-[#065f46] border border-[#6ee7b7] px-2.5 py-0.5 rounded-full">
+                          {lang === 'en'
+                            ? `Est. Cost: ~${(siteConfig.autoRotateBatch ?? 5) + 10} Reads + ${(siteConfig.autoRotateBatch ?? 5) + 2} Writes / run`
+                            : `ကုန်ကျမှု: ~${(siteConfig.autoRotateBatch ?? 5) + 10} Reads + ${(siteConfig.autoRotateBatch ?? 5) + 2} Writes / ၁ ကြိမ်`}
+                        </span>
+                      </div>
+                      {siteConfig.lastRotatedTitles && siteConfig.lastRotatedTitles.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#e2ebf4]">
+                          <span className="text-[11px] font-semibold text-[#64748b] mr-1">
+                            {lang === 'en' ? 'Recently Bumped:' : 'နောက်ဆုံးတင်ခဲ့သော ကားများ:'}
+                          </span>
+                          {siteConfig.lastRotatedTitles.map((title, idx) => (
+                            <span key={idx} className="text-[11px] bg-white border border-[#cbd5e1] text-[#0f2942] px-2 py-0.5 rounded-md font-medium">
+                              {title}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                   </div>
                 </div>
 
                 {/* Uploaded Movies / Series 3:4 Poster Cards Panel */}
