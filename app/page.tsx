@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 // Firebase Imports
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, deleteDoc, query, where, orderBy, limit, getCountFromServer, increment, startAfter, getAggregateFromServer, sum, runTransaction, arrayUnion } from "firebase/firestore";
+import { initializeFirestore, getFirestore, doc, getDoc, setDoc, collection, getDocs, deleteDoc, query, where, orderBy, limit, getCountFromServer, increment, startAfter, getAggregateFromServer, sum, runTransaction, arrayUnion } from "firebase/firestore";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updatePassword, EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail } from "firebase/auth";
 import {
   Play, Lock, Unlock, Search, User, Coins, Sparkles, X, Plus, Edit, Trash2, 
@@ -27,7 +27,14 @@ const firebaseConfig = {
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-const db = getFirestore(app);
+let db: ReturnType<typeof getFirestore>;
+try {
+  db = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true,
+  });
+} catch {
+  db = getFirestore(app);
+}
 const auth = getAuth(app); // သီးသန့်လုံခြုံသော Login စနစ်အတွက်
 const secondaryApp = getApps().find(a => a.name === "Secondary") || initializeApp(firebaseConfig, "Secondary");
 const secondaryAuth = getAuth(secondaryApp);
@@ -298,6 +305,7 @@ export default function SweetieWorldApp() {
   const [lastVisible, setLastVisible] = useState<any>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uiPage, setUiPage] = useState(1);
   const itemsPerPage = 10;
   // Category Cache (ဖုန်း Memory ထဲတွင် ၁၀ မိနစ်ကြာ သိမ်းထားပြီး အသွားအပြန် 0 Read ဖြစ်စေရန်)
@@ -1195,7 +1203,7 @@ export default function SweetieWorldApp() {
             return false;
         };
 
-        const [ loadedUsers, hasLatestLiteDoc ] = await Promise.all([
+        const results = await Promise.allSettled([
             (async () => { 
                const savedUser = localStorage.getItem('jbsehunjaes_auth');
                if(savedUser) {
@@ -1212,6 +1220,10 @@ export default function SweetieWorldApp() {
             fetchDoc("faqs", setFaqs, [{ id: '1', title_en: 'How to buy points?', body_en: 'Transfer via KPay or WavePay. Then submit your Transaction ID.', title_mm: 'Point ဘယ်လိုဝယ်ရမလဲ?', body_mm: 'KPay, WavePay မှ ငွေလွှဲပါ။ ပြီးလျှင် Transaction ID အား ထည့်ပေးပါ။' }]),
             fetchPaymentProviders()
         ]);
+
+        const loadedUsers = results[0].status === 'fulfilled' ? results[0].value : [];
+        const hasLatestLiteDoc = results[1].status === 'fulfilled' ? results[1].value : false;
+        setLoadFailed(results[1].status === 'rejected');
 
 
 	const savedUser = localStorage.getItem('jbsehunjaes_auth');
@@ -1339,6 +1351,7 @@ export default function SweetieWorldApp() {
 
     if (isLoadMore && (!lastVisible || !hasMore)) return;
     setLoadingMore(true);
+    setLoadFailed(false);
     try {
         // Latest Releases ပထမစာမျက်နှာကို Lite Document (1 Read / ~2.5 KB) မှ ဆွဲပြမည်
         if (!isLoadMore && safeSearch.length === 0 && cat === 'Latest Releases') {
@@ -1419,6 +1432,7 @@ export default function SweetieWorldApp() {
         }
     } catch (error: any) {
         console.error("Fetch error:", error);
+        setLoadFailed(true);
     } finally {
         setLoadingMore(false);
     }
@@ -5791,7 +5805,33 @@ export default function SweetieWorldApp() {
                     }
 
                     if (paginatedGridShows.length === 0) {
-                      return <div className="col-span-full py-16 text-center text-[#64748b] text-sm font-semibold admin-5d-card">No shows found in this category.</div>;
+                      return (
+                        <div className="col-span-full py-12 px-4 text-center admin-5d-card space-y-3">
+                          <p className="text-[#334e68] text-sm font-semibold">
+                            {loadFailed
+                              ? (lang === 'en'
+                                  ? 'Connection failed. Please check your internet or tap Reload.'
+                                  : 'အင်တာနက် ချိတ်ဆက်မှု အားနည်းနေပါသည်။ VPN ဖွင့်၍ သို့မဟုတ် အောက်ပါခလုတ်ကိုနှိပ်ပြီး ပြန်လည်ကြိုးစားပါ။')
+                              : 'No shows found in this category.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (categories.length <= 1) {
+                                window.location.reload();
+                                return;
+                              }
+                              setLoadFailed(false);
+                              delete categoryCacheRef.current[activeCategory];
+                              fetchMovies(false, activeCategory, searchQuery);
+                            }}
+                            className="a5d-btn a5d-blue px-5 py-2 text-xs"
+                          >
+                            <RefreshCw className="w-4 h-4" />
+                            {lang === 'en' ? 'Reload' : 'ပြန်လည်ဖွင့်ကြည့်ရန် (Reload)'}
+                          </button>
+                        </div>
+                      );
                     }
 
                     return paginatedGridShows.map(item => (
@@ -5846,7 +5886,7 @@ export default function SweetieWorldApp() {
                              setUiPage(uiPage + 1);
                          }
                       }}
-                      disabled={loadingMore || (uiPage === Math.ceil(filteredShows.length / itemsPerPage) && !hasMore)}
+                      disabled={loadingMore || filteredShows.length === 0 || (uiPage >= Math.ceil(filteredShows.length / itemsPerPage) && !hasMore)}
                       className="a5d-btn a5d-blue px-4 py-2 text-xs sm:text-sm"
                     >
                       {loadingMore ? <RefreshCw className="w-4 h-4 animate-spin text-white" /> : (lang === 'en' ? 'Next page' : 'နောက်သို့')}
