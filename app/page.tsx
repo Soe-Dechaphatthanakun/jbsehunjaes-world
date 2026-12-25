@@ -679,8 +679,6 @@ export default function SweetieWorldApp() {
       } catch (err) { console.error("Fetch Error:", err); } finally { setPurchaseLogsLoading(false); }
   };
 
-  // NEW: Promotion Popup State
-  const [showWelcomePromo, setShowWelcomePromo] = useState(false);
 
   // PAYMENT STATES
   const [pointModalOpen, setPointModalOpen] = useState(false);
@@ -919,6 +917,40 @@ export default function SweetieWorldApp() {
       await setDoc(doc(db, "Users", currentUser.username), { userNotifications: updatedList }, { merge: true });
     } catch (e) {
       console.error("Mark all user notis read error:", e);
+    }
+  };
+
+  const showLatestUnreadDepositModal = (user: UserData | null | undefined) => {
+    if (!user || user.role === 'admin') return;
+    const list = Array.isArray(user.userNotifications) ? user.userNotifications : [];
+    const unreadDeposits = list
+      .filter(n => !n.isRead && (n.type === 'point_approve' || n.type === 'point_reject'))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    if (unreadDeposits.length > 0) {
+      setUserNotiDetailModal({ ...unreadDeposits[0], fromAutoPopup: true });
+    }
+  };
+
+  const handleConfirmReadUserNoti = async () => {
+    const activeNoti = userNotiDetailModal;
+    setUserNotiDetailModal(null);
+    if (!currentUser || !activeNoti) return;
+    const list = Array.isArray(currentUser.userNotifications) ? currentUser.userNotifications : [];
+    const markAll = Boolean(activeNoti.fromAutoPopup);
+    const hasUnread = markAll
+      ? list.some(x => !x.isRead)
+      : list.some(x => x.id === activeNoti.id && !x.isRead);
+    if (!hasUnread) return;
+    const updatedList = list.map(x =>
+      (markAll || x.id === activeNoti.id) ? { ...x, isRead: true } : x
+    );
+    const updatedUser = { ...currentUser, userNotifications: updatedList };
+    setCurrentUser(updatedUser);
+    setUsers(prev => prev.map(u => u.username === currentUser.username ? updatedUser : u));
+    try {
+      await setDoc(doc(db, "Users", currentUser.username), { userNotifications: updatedList }, { merge: true });
+    } catch (e) {
+      console.error("Confirm read user noti error:", e);
     }
   };
 
@@ -1191,7 +1223,7 @@ export default function SweetieWorldApp() {
   const [adminFaqSearch, setAdminFaqSearch] = useState('');
   const [approveAmounts, setApproveAmounts] = useState<Record<string, number>>({});
   const [approveRemarks, setApproveRemarks] = useState<Record<string, string>>({});
-  const [userNotiDetailModal, setUserNotiDetailModal] = useState<UserNotificationItem | null>(null);
+  const [userNotiDetailModal, setUserNotiDetailModal] = useState<(UserNotificationItem & { fromAutoPopup?: boolean }) | null>(null);
   const [isSyncingAllLinks, setIsSyncingAllLinks] = useState(false);
   const [reviewPointModal, setReviewPointModal] = useState<PointRequest | null>(null);
   const [reviewPointForm, setReviewPointForm] = useState<{ idCode: string; amount: string; remark: string }>({ idCode: '', amount: '', remark: '' });
@@ -1608,6 +1640,7 @@ export default function SweetieWorldApp() {
       const found = users.find(u => u.username === savedUser);
       if (found) {
         setCurrentUser(found);
+        showLatestUnreadDepositModal(found);
       } else {
         localStorage.removeItem('jbsehunjaes_auth');
       }
@@ -2154,7 +2187,6 @@ export default function SweetieWorldApp() {
            showToast(t.msgSuccess);
            setAuthModalOpen(false);
            setAuthForm({ username: '', email: '', password: '' });
-           setShowWelcomePromo(true);
            
         } catch (error: any) {
            console.error(error);
@@ -2209,7 +2241,7 @@ export default function SweetieWorldApp() {
                showToast(t.msgLoginSucc);
                setAuthModalOpen(false);
                setAuthForm({ username: '', email: '', password: '' });
-               setShowWelcomePromo(true);
+               showLatestUnreadDepositModal(updatedUser);
            } else {
                setAuthError(t.msgWrong);
            }
@@ -2230,7 +2262,7 @@ export default function SweetieWorldApp() {
                     showToast(t.msgLoginSucc);
                     setAuthModalOpen(false);
                     setAuthForm({ username: '', email: '', password: '' });
-                    setShowWelcomePromo(true);
+                    showLatestUnreadDepositModal(updatedUser);
                 } catch (e) {
                     setAuthError("အကောင့်လုံခြုံရေး အဆင့်မြှင့်တင်ရာတွင် အမှားအယွင်းရှိနေပါသည်။");
                 }
@@ -7350,7 +7382,7 @@ export default function SweetieWorldApp() {
             <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex justify-end gap-2.5">
               <button
                 onClick={() => {
-                  setUserNotiDetailModal(null);
+                  handleConfirmReadUserNoti();
                   setPayStep('history');
                   setPointModalOpen(true);
                   fetchMyPointHistory(true);
@@ -7359,8 +7391,8 @@ export default function SweetieWorldApp() {
               >
                 {t.payMenuHistory}
               </button>
-              <button onClick={() => setUserNotiDetailModal(null)} className="a5d-btn a5d-slate px-5 py-2 text-xs">
-                {lang === 'en' ? 'Close' : 'ပိတ်မည်'}
+              <button onClick={handleConfirmReadUserNoti} className="a5d-btn a5d-slate px-5 py-2 text-xs">
+                {lang === 'en' ? 'Read' : 'ဖတ်ပြီး'}
               </button>
             </div>
           </div>
@@ -8083,41 +8115,6 @@ export default function SweetieWorldApp() {
          </div>
       )}
 
-      {/* --- NEW: WELCOME PROMO MODAL --- */}
-      {showWelcomePromo && promotions.length > 0 && (
-        <div className="admin-modal-5d fixed inset-0 z-[400] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm animate-fade-in">
-          <div className="admin-modal-shell w-full max-w-sm relative">
-             <button onClick={() => setShowWelcomePromo(false)} className="absolute top-3 right-3 text-white bg-[#1b2a3a]/85 hover:bg-[#0f2942] p-1.5 rounded-full z-10 shadow"><X className="w-4 h-4"/></button>
-             
-             {(() => {
-                const latestPromo = promotions[promotions.length - 1]; // နောက်ဆုံးတင်ထားသော Promotion ကိုယူမည်
-                return (
-                  <div className="flex flex-col bg-white">
-                     {latestPromo.image ? (
-                       <img src={latestPromo.image} alt="Promo" className="w-full h-48 object-cover border-b border-[#c5d6e8]" />
-                     ) : (
-                       <div className="w-full h-32 bg-gradient-to-b from-[#1b2a3a] to-[#121d29] flex items-center justify-center border-b border-[#0284c7]">
-                          <Gift className="w-12 h-12 text-[#7dd3fc]" />
-                       </div>
-                     )}
-                     <div className="p-6 text-center">
-                       <h3 className="text-lg font-bold text-[#0f2942] mb-2">{lang === 'en' ? (latestPromo.title_en || latestPromo.title_mm) : (latestPromo.title_mm || latestPromo.title_en)}</h3>
-                       <p className="text-sm text-[#334155] mb-6 line-clamp-3 leading-relaxed">{lang === 'en' ? (latestPromo.body_en || latestPromo.body_mm) : (latestPromo.body_mm || latestPromo.body_en)}</p>
-                       <button onClick={() => {
-                          setShowWelcomePromo(false); // Box ကို ပိတ်မည်
-                          setActiveTab('promo'); // Promo Menu ဆီကို ပြောင်းပေးမည်
-                          setAdminDashboardOpen(false); // Admin Panel ပွင့်နေရင် ပိတ်ပေးမည်
-                          window.scrollTo({top:0, behavior: 'smooth'}); // အပေါ်ဆုံးသို့ ပြန်ရွှေ့ပေးမည်
-                       }} className="a5d-btn a5d-blue w-full py-2.5 text-sm">
-                          {lang === 'en' ? 'View Details' : 'အသေးစိတ် ကြည့်ရန်'}
-                       </button>
-                     </div>
-                  </div>
-                );
-             })()}
-          </div>
-        </div>
-      )}
 
     </div>
   );
