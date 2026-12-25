@@ -274,6 +274,34 @@ export async function POST(request: Request) {
         console.error("Update latestShows error:", latestErr);
       }
 
+      // 🌟 5-in-1 Web App ဆီသို့ ဇာတ်ကားအမည်နှင့် အပိုင်း Link များကို Auto ပို့ပေးခြင်း (0 Firebase Read/Write/Bandwidth)
+      if (GAS_AUTO_DELETE_URL) {
+        try {
+          await fetch(GAS_AUTO_DELETE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              secret: AUTO_DELETE_SECRET,
+              action: 'sync_show_links',
+              show_id: show.id || movieId,
+              title_en: show.title_en || '',
+              title_mm: show.title_mm || '',
+              category: show.category || 'All',
+              series_type: show.seriesType || 'long',
+              total_episodes: show.totalEpisodes ?? (show.episodes ? show.episodes.length : 0),
+              website_url: `https://jbsehunjae.com/?show=${show.id || movieId}`,
+              updated_at: show.updatedAt,
+              episodes: (show.episodes || []).map((epItem: any, idx: number) => ({
+                epLabel: epItem?.epLabel || `EP ${idx + 1}`,
+                links: Array.isArray(epItem?.links) ? epItem.links : []
+              }))
+            })
+          });
+        } catch (syncErr) {
+          console.error("5-in-1 Episode Link Sync error:", syncErr);
+        }
+      }
+
       await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: ADMIN_GROUP_ID, text: `✅ Auto-Link ဝင်ပြီး: [${show.title_mm || show.title_en || movieId}] - EP ${epNumber}` })

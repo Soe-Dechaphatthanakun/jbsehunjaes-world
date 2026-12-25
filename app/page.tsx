@@ -49,8 +49,23 @@ interface VideoCardData { id: string; title_en: string; title_mm: string; image:
 // History tracking for usage and admin bonuses
 interface UserHistoryLog { id: string; type: 'usage' | 'admin_bonus' | 'buy_vip' | 'buy_ep'; title: string; amount: number; date: string; remainingBalance?: number; }
 
-// User Data with createdAt, lastLoginAt, and pointHistory
-interface UserData { username: string; email: string; password?: string; role: 'admin' | 'user'; points: number; vip: boolean; unlockedShows: string[]; unlockedEpisodes?: string[]; createdAt?: string; lastLoginAt?: string; pointHistory?: UserHistoryLog[]; pointAdjustment?: number | string; }
+// Personal Deposit Notification stored inside Users/{username} (0 extra reads on load!)
+interface UserNotificationItem {
+  id: string;
+  type: 'point_approve' | 'point_reject';
+  title: string;
+  message: string;
+  remark?: string;
+  amount?: number;
+  remainingBalance?: number;
+  provider?: string;
+  idCode?: string;
+  date: string;
+  isRead: boolean;
+}
+
+// User Data with createdAt, lastLoginAt, pointHistory, and personal userNotifications
+interface UserData { username: string; email: string; password?: string; role: 'admin' | 'user'; points: number; vip: boolean; unlockedShows: string[]; unlockedEpisodes?: string[]; createdAt?: string; lastLoginAt?: string; pointHistory?: UserHistoryLog[]; pointAdjustment?: number | string; userNotifications?: UserNotificationItem[]; }
 
 interface PointRequest { id: string; username: string; idCode: string; provider: string; date: string; status: 'pending' | 'approved' | 'rejected'; amount?: number; requestedAmount?: number; remark?: string; remainingBalance?: number; }
 interface ContentItem { id: string; title_en: string; body_en: string; title_mm: string; body_mm: string; }
@@ -773,6 +788,140 @@ export default function SweetieWorldApp() {
     } catch {}
   };
 
+  // 🌟 Website မှ ဇာတ်ကားအမည်နှင့် အပိုင်း Link များကို 5-in-1 Web App ဆီ ပို့ပေးခြင်း (0 Firebase Read/Write/Bandwidth)
+  const syncShowEpisodeLinksToGas = (showObj: VideoCardData) => {
+    try {
+      if (!showObj || !showObj.id) return;
+      if (!LONG_SERIES_LOG_URL || LONG_SERIES_LOG_URL.includes('YOUR_NEW_DEPLOY_ID')) return;
+      const originBase = (typeof window !== 'undefined' && window.location)
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://jbsehunjae.com/';
+      const cleanBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
+
+      fetch(LONG_SERIES_LOG_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        keepalive: true,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          secret: LONG_SERIES_LOG_SECRET,
+          action: 'sync_show_links',
+          show_id: showObj.id,
+          title_en: showObj.title_en || '',
+          title_mm: showObj.title_mm || '',
+          category: showObj.category || 'All',
+          series_type: showObj.seriesType || 'long',
+          total_episodes: showObj.totalEpisodes ?? (showObj.episodes?.length || 0),
+          website_url: `${cleanBase}?show=${showObj.id}`,
+          updated_at: showObj.updatedAt || new Date().toISOString(),
+          episodes: (showObj.episodes || []).map((ep, idx) => ({
+            epLabel: ep.epLabel || `EP ${idx + 1}`,
+            links: Array.isArray(ep.links) ? ep.links : []
+          }))
+        })
+      }).catch(() => {});
+    } catch {}
+  };
+
+  // Admin မှ ရှိပြီးသား ဇာတ်ကားဟောင်းများအားလုံးကို 5-in-1 Web App ဆီ တစ်ကြိမ်တည်း Sync ပို့ရန် (Manual 1-Click)
+  const handleSyncAllShowsTo5in1 = () => {
+    if (isSyncingAllLinks) return;
+    setConfirmModal({
+      message: lang === 'en'
+        ? 'Sync all shows and their episode links from Database to the 5-in-1 Web App now?'
+        : 'Database ထဲရှိ ဇာတ်ကားဟောင်းအားလုံး၏ အပိုင်း Link များကို 5-in-1 Web App ဆီ တစ်ခါတည်း ပို့သိမ်းမည်မှာ သေချာပါသလား?',
+      onConfirm: async () => {
+        setIsSyncingAllLinks(true);
+        try {
+          const allSnap = await getDocs(collection(db, "Shows"));
+          const originBase = (typeof window !== 'undefined' && window.location)
+            ? `${window.location.origin}${window.location.pathname}`
+            : 'https://jbsehunjae.com/';
+          const cleanBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
+
+          const payloadShows = allSnap.docs.map(d => {
+            const s = d.data() as VideoCardData;
+            return {
+              show_id: s.id || d.id,
+              title_en: s.title_en || '',
+              title_mm: s.title_mm || '',
+              category: s.category || 'All',
+              series_type: s.seriesType || 'long',
+              total_episodes: s.totalEpisodes ?? (s.episodes?.length || 0),
+              website_url: `${cleanBase}?show=${s.id || d.id}`,
+              updated_at: s.updatedAt || new Date().toISOString(),
+              episodes: (s.episodes || []).map((ep, idx) => ({
+                epLabel: ep.epLabel || `EP ${idx + 1}`,
+                links: Array.isArray(ep.links) ? ep.links : []
+              }))
+            };
+          });
+
+          const chunkSize = 15;
+          for (let i = 0; i < payloadShows.length; i += chunkSize) {
+            const batch = payloadShows.slice(i, i + chunkSize);
+            await fetch(LONG_SERIES_LOG_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                secret: LONG_SERIES_LOG_SECRET,
+                action: 'sync_show_links_batch',
+                shows: batch
+              })
+            }).catch(() => {});
+          }
+
+          showToast(
+            lang === 'en'
+              ? `Synced ${payloadShows.length} show(s) to 5-in-1 Web App ✓`
+              : `ဇာတ်ကား (${payloadShows.length}) ကား၏ Link များကို 5-in-1 Web App ဆီ ပို့ပြီးပါပြီ ✓`
+          );
+        } catch (err) {
+          console.error("Batch sync shows to 5-in-1 error:", err);
+          showToast(lang === 'en' ? 'Sync failed. Please try again.' : 'Sync ပို့ရာတွင် အမှားအယွင်းရှိနေပါသည်။');
+        } finally {
+          setIsSyncingAllLinks(false);
+        }
+      }
+    });
+  };
+
+  // User Personal Notification Helpers (Stored inside Users/{username} -> 0 extra reads!)
+  const handleUserPersonalNotiClick = async (noti: UserNotificationItem) => {
+    setNotiDropdownOpen(false);
+    setUserMenuOpen(false);
+    setUserNotiDetailModal({ ...noti, isRead: true });
+
+    if (!currentUser || noti.isRead) return;
+    const updatedList = (currentUser.userNotifications || []).map(x =>
+      x.id === noti.id ? { ...x, isRead: true } : x
+    );
+    const updatedUser = { ...currentUser, userNotifications: updatedList };
+    setCurrentUser(updatedUser);
+    setUsers(prev => prev.map(u => u.username === currentUser.username ? updatedUser : u));
+    try {
+      await setDoc(doc(db, "Users", currentUser.username), { userNotifications: updatedList }, { merge: true });
+    } catch (e) {
+      console.error("Mark user noti read error:", e);
+    }
+  };
+
+  const handleMarkAllUserNotisRead = async () => {
+    if (!currentUser) return;
+    const list = currentUser.userNotifications || [];
+    if (!list.some(x => !x.isRead)) return;
+    const updatedList = list.map(x => ({ ...x, isRead: true }));
+    const updatedUser = { ...currentUser, userNotifications: updatedList };
+    setCurrentUser(updatedUser);
+    setUsers(prev => prev.map(u => u.username === currentUser.username ? updatedUser : u));
+    try {
+      await setDoc(doc(db, "Users", currentUser.username), { userNotifications: updatedList }, { merge: true });
+    } catch (e) {
+      console.error("Mark all user notis read error:", e);
+    }
+  };
+
   const handleOpenEpisodeLink = (
     url: string,
     epLabel: string,
@@ -866,6 +1015,9 @@ export default function SweetieWorldApp() {
   const [adminPromoSearch, setAdminPromoSearch] = useState('');
   const [adminFaqSearch, setAdminFaqSearch] = useState('');
   const [approveAmounts, setApproveAmounts] = useState<Record<string, number>>({});
+  const [approveRemarks, setApproveRemarks] = useState<Record<string, string>>({});
+  const [userNotiDetailModal, setUserNotiDetailModal] = useState<UserNotificationItem | null>(null);
+  const [isSyncingAllLinks, setIsSyncingAllLinks] = useState(false);
   const [editIdCodes, setEditIdCodes] = useState<Record<string, string>>({});
   const [isSubmittingPoint, setIsSubmittingPoint] = useState(false);
   const isSubmittingPointRef = useRef(false);
@@ -2410,6 +2562,11 @@ export default function SweetieWorldApp() {
     return !n.isRead;
   }).length;
 
+  const myPersonalNotis: UserNotificationItem[] = (currentUser && currentUser.role !== 'admin' && Array.isArray(currentUser.userNotifications))
+    ? [...currentUser.userNotifications].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    : [];
+  const unreadPersonalNotiCount = myPersonalNotis.filter(n => !n.isRead).length;
+
   // DERIVED DATA FOR USER DETAIL HISTORY
   let combinedHistory: any[] = [];
   if (userDetailModal) {
@@ -2962,6 +3119,70 @@ export default function SweetieWorldApp() {
                 </div>
               )}
 
+              {/* PERSONAL NOTIFICATION BELL (Normal Users — Only Their Own Deposit Approve/Reject Alerts) */}
+              {currentUser.role !== 'admin' && (
+                <div className="relative shrink-0" ref={notiRef}>
+                   <button onClick={() => {
+                     const willOpen = !notiDropdownOpen;
+                     setNotiDropdownOpen(willOpen);
+                     if (willOpen) syncLatestData();
+                   }} className="p-2 bg-[#162332] rounded-full border border-[#354d66] hover:border-[#38bdf8] transition relative flex items-center justify-center" title={t.notifications}>
+                      <Bell className={`w-5 h-5 ${unreadPersonalNotiCount > 0 ? 'text-[#38bdf8]' : 'text-slate-300'}`} />
+                      {unreadPersonalNotiCount > 0 && <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-bold w-4 h-4 flex items-center justify-center rounded-full border border-[#121d29] animate-pulse">{unreadPersonalNotiCount}</span>}
+                   </button>
+
+                   {notiDropdownOpen && (
+                     <div className="admin-modal-shell fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-12 sm:mt-1 w-auto sm:w-[340px] max-h-[70vh] sm:max-h-[80vh] z-[200] flex flex-col animate-fade-in mx-auto">
+                        <div className="admin-modal-hdr px-4 py-3 flex justify-between items-center gap-2">
+                          <h4 className="font-bold text-white flex items-center gap-2 text-sm"><Bell className="w-4 h-4 text-[#38bdf8]"/> {t.notifications}</h4>
+                          <div className="flex items-center gap-2.5">
+                            <button onClick={() => syncLatestData(true)} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold flex items-center gap-1" title="Refresh">
+                              <RefreshCw className="w-3.5 h-3.5"/>
+                            </button>
+                            {unreadPersonalNotiCount > 0 && (
+                              <button onClick={handleMarkAllUserNotisRead} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex-1 overflow-y-auto max-h-[320px] custom-scrollbar bg-white">
+                           {myPersonalNotis.length === 0 ? (
+                             <p className="text-xs text-[#64748b] text-center py-6 bg-white">{t.noNoti}</p>
+                           ) : myPersonalNotis.map(n => (
+                             <div
+                               key={n.id}
+                               onClick={() => handleUserPersonalNotiClick(n)}
+                               className={`p-3.5 border-b border-[#e2ebf4] cursor-pointer hover:bg-[#eaf4ff] transition flex gap-3 ${
+                                 n.isRead
+                                   ? 'bg-white opacity-80'
+                                   : (n.type === 'point_reject' ? 'bg-[#fef2f2] border-l-4 border-l-[#dc2626]' : 'bg-[#ecfdf5] border-l-4 border-l-[#059669]')
+                               }`}
+                             >
+                                <div className="shrink-0 mt-0.5">
+                                  {n.type === 'point_approve'
+                                    ? <CheckCircle className="w-5 h-5 text-[#059669]"/>
+                                    : <XCircle className="w-5 h-5 text-[#dc2626]"/>}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                                    <p className={`text-xs truncate ${n.isRead ? 'text-[#334155] font-semibold' : 'text-[#0f2942] font-bold'}`}>{n.title}</p>
+                                    {!n.isRead && <span className="w-2 h-2 rounded-full bg-[#0284c7] shrink-0"></span>}
+                                  </div>
+                                  <p className="text-[11.5px] text-[#334155] line-clamp-2 mb-1">{n.message}</p>
+                                  {n.remark && (
+                                    <p className={`text-[11px] truncate mb-1 font-medium ${n.type === 'point_reject' ? 'text-[#b91c1c]' : 'text-[#0f766e]'}`}>
+                                      {n.type === 'point_reject' ? '⚠️ ' : '💬 '}{n.remark}
+                                    </p>
+                                  )}
+                                  <span className="text-[10px] text-[#64748b]">{formatDateTime(n.date)}</span>
+                                </div>
+                             </div>
+                           ))}
+                        </div>
+                     </div>
+                   )}
+                </div>
+              )}
+
         
 		{/* BIGGER POINTS BUTTON */}
               <button onClick={async () => {
@@ -3032,13 +3253,11 @@ export default function SweetieWorldApp() {
                  </div>
                  <div className="flex-1 overflow-y-auto p-4 space-y-2 flex flex-col">
 
-		 {/* INBOX MENU (Admin Only) */}
-                    {currentUser.role === 'admin' && (
-                      <button onClick={() => setUserMenuTab('messages')} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
-                        <div className="flex items-center gap-3 relative"><MessageSquareIcon unreadCount={unreadNotiCount}/> {t.inbox}</div>
-                        <ChevronRight className="w-4 h-4 text-[#64748b]"/>
-                      </button>
-                    )}
+		 {/* INBOX MENU (Admin & Normal User Personal Notifications) */}
+                    <button onClick={() => setUserMenuTab('messages')} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
+                      <div className="flex items-center gap-3 relative"><MessageSquareIcon unreadCount={currentUser.role === 'admin' ? unreadNotiCount : unreadPersonalNotiCount}/> {t.inbox}</div>
+                      <ChevronRight className="w-4 h-4 text-[#64748b]"/>
+                    </button>
 
                     <button onClick={() => {setChangePwdModalOpen(true); setUserMenuOpen(false);}} className="w-full flex items-center justify-between p-3 bg-white hover:bg-[#eaf4ff] border border-[#c5d6e8] rounded-xl transition text-[#0f2942] font-semibold text-sm shadow-sm">
                       <div className="flex items-center gap-3"><Key className="w-4 h-4"/> {t.changePwd}</div>
@@ -3076,30 +3295,60 @@ export default function SweetieWorldApp() {
                       <button onClick={() => setUserMenuTab('menu')} className="p-1.5 rounded-lg text-slate-200 hover:text-white transition bg-white/10"><ChevronLeft className="w-5 h-5"/></button>
                       <h3 className="font-bold text-white flex items-center gap-2 text-sm"><Mail className="w-4 h-4 text-[#38bdf8]"/> {t.inbox}</h3>
                     </div>
-                    {myNotis.length > 0 && <button onClick={() => setNotifications(notifications.map(n => {
-  const isMine = n.targetUser === 'all' || n.targetUser === currentUser?.username || (currentUser?.role === 'admin' && n.targetUser === 'admin');
-  if (!isMine) return n;
-  if (n.targetUser === 'all' && currentUser) {
-    const currentReadBy = n.readBy || [];
-    return currentReadBy.includes(currentUser.username) ? n : { ...n, readBy: [...currentReadBy, currentUser.username] };
-  }
-  return { ...n, isRead: true };
-}))} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>}
+                    {currentUser.role === 'admin' ? (
+                      myNotis.length > 0 && <button onClick={() => setNotifications(notifications.map(n => {
+                        const isMine = n.targetUser === 'all' || n.targetUser === currentUser?.username || (currentUser?.role === 'admin' && n.targetUser === 'admin');
+                        if (!isMine) return n;
+                        if (n.targetUser === 'all' && currentUser) {
+                          const currentReadBy = n.readBy || [];
+                          return currentReadBy.includes(currentUser.username) ? n : { ...n, readBy: [...currentReadBy, currentUser.username] };
+                        }
+                        return { ...n, isRead: true };
+                      }))} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>
+                    ) : (
+                      unreadPersonalNotiCount > 0 && <button onClick={handleMarkAllUserNotisRead} className="text-[11px] text-[#7dd3fc] hover:text-white transition font-semibold">{t.markAllRead}</button>
+                    )}
                   </div>
                   <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
-                     {myNotis.length === 0 ? <p className="text-[#64748b] text-xs text-center py-6">{t.noNoti}</p> : myNotis.map(n => {
-                       const isActuallyRead = n.targetUser === 'all' ? (n.readBy && currentUser && n.readBy.includes(currentUser.username)) : n.isRead;
-                       return (
-                       <div key={n.id} className={`p-3.5 rounded-xl border flex flex-col gap-2 shadow-sm transition cursor-pointer ${isActuallyRead ? 'bg-white border-[#d5e1ee]' : 'bg-[#eef7ff] border-[#7dd3fc] border-l-4 border-l-[#0284c7]'}`} onClick={() => { if(!isActuallyRead) handleNotiClick(n) }}>
-                          <div className="flex justify-between items-start gap-2">
-                             <p className={`text-xs ${isActuallyRead ? 'text-[#334155]' : 'text-[#0f2942] font-bold'}`}>{n.message}</p>
-                             {!isActuallyRead && <span className="w-2 h-2 rounded-full bg-[#0284c7] shrink-0 mt-1"></span>}
-                          </div>
-                          {n.detail && <p className="text-[11px] text-[#334e68] bg-[#f4f8fc] p-2 rounded-lg border border-[#d5e1ee] leading-relaxed">{n.detail}</p>}
-                          <p className="text-[10px] text-[#64748b] mt-0.5">{formatDateTime(n.date)}</p>
-                       </div>
-                       );
-                     })}
+                     {currentUser.role === 'admin' ? (
+                       myNotis.length === 0 ? <p className="text-[#64748b] text-xs text-center py-6">{t.noNoti}</p> : myNotis.map(n => {
+                         const isActuallyRead = n.targetUser === 'all' ? (n.readBy && currentUser && n.readBy.includes(currentUser.username)) : n.isRead;
+                         return (
+                         <div key={n.id} className={`p-3.5 rounded-xl border flex flex-col gap-2 shadow-sm transition cursor-pointer ${isActuallyRead ? 'bg-white border-[#d5e1ee]' : 'bg-[#eef7ff] border-[#7dd3fc] border-l-4 border-l-[#0284c7]'}`} onClick={() => { if(!isActuallyRead) handleNotiClick(n) }}>
+                            <div className="flex justify-between items-start gap-2">
+                               <p className={`text-xs ${isActuallyRead ? 'text-[#334155]' : 'text-[#0f2942] font-bold'}`}>{n.message}</p>
+                               {!isActuallyRead && <span className="w-2 h-2 rounded-full bg-[#0284c7] shrink-0 mt-1"></span>}
+                            </div>
+                            {n.detail && <p className="text-[11px] text-[#334e68] bg-[#f4f8fc] p-2 rounded-lg border border-[#d5e1ee] leading-relaxed">{n.detail}</p>}
+                            <p className="text-[10px] text-[#64748b] mt-0.5">{formatDateTime(n.date)}</p>
+                         </div>
+                         );
+                       })
+                     ) : (
+                       myPersonalNotis.length === 0 ? <p className="text-[#64748b] text-xs text-center py-6">{t.noNoti}</p> : myPersonalNotis.map(n => (
+                         <div
+                           key={n.id}
+                           onClick={() => handleUserPersonalNotiClick(n)}
+                           className={`p-3.5 rounded-xl border flex flex-col gap-1.5 shadow-sm transition cursor-pointer ${
+                             n.isRead
+                               ? 'bg-white border-[#d5e1ee]'
+                               : (n.type === 'point_reject' ? 'bg-[#fef2f2] border-[#fca5a5] border-l-4 border-l-[#dc2626]' : 'bg-[#ecfdf5] border-[#6ee7b7] border-l-4 border-l-[#059669]')
+                           }`}
+                         >
+                            <div className="flex justify-between items-start gap-2">
+                               <p className={`text-xs ${n.isRead ? 'text-[#334155] font-semibold' : 'text-[#0f2942] font-bold'}`}>{n.title}</p>
+                               {!n.isRead && <span className="w-2 h-2 rounded-full bg-[#0284c7] shrink-0 mt-1"></span>}
+                            </div>
+                            <p className="text-[11.5px] text-[#334155]">{n.message}</p>
+                            {n.remark && (
+                              <p className={`text-[11px] p-2 rounded-lg border leading-relaxed ${n.type === 'point_reject' ? 'text-[#991b1b] bg-[#fef2f2] border-[#fecaca]' : 'text-[#065f46] bg-[#f0fdf4] border-[#bbf7d0]'}`}>
+                                {n.remark}
+                              </p>
+                            )}
+                            <p className="text-[10px] text-[#64748b] mt-0.5">{formatDateTime(n.date)}</p>
+                         </div>
+                       ))
+                     )}
                   </div>
                </div>
              )}
@@ -3517,6 +3766,13 @@ export default function SweetieWorldApp() {
                             onChange={(e) => setApproveAmounts({...approveAmounts, [req.id]: e.target.value === '' ? 0 : Number(e.target.value)})}
                             className="admin-5d-input w-24 p-2 text-xs font-semibold"
                           />
+                          <input
+                            type="text"
+                            placeholder={lang === 'en' ? 'Remark (Optional)...' : 'မှတ်ချက် (ရေးလိုကရေးရန်)...'}
+                            value={approveRemarks[req.id] || ''}
+                            onChange={(e) => setApproveRemarks({...approveRemarks, [req.id]: e.target.value})}
+                            className="admin-5d-input w-44 p-2 text-xs"
+                          />
                           <button 
                             disabled={!!processingReqIds[req.id]}
                             onClick={async () => {
@@ -3524,6 +3780,7 @@ export default function SweetieWorldApp() {
                               const rawAmt = approveAmounts[req.id] !== undefined && approveAmounts[req.id] > 0 ? approveAmounts[req.id] : Number(req.requestedAmount || 0);
                               const amount = Number(rawAmt);
                               const finalIdCode = (editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode).trim() || req.idCode;
+                              const finalRemark = (approveRemarks[req.id] || '').trim();
                               if (!amount || amount <= 0) return setAlertModal({ message: "Please enter a valid amount." });
 
                               processingReqRef.current[req.id] = true;
@@ -3550,16 +3807,32 @@ export default function SweetieWorldApp() {
                                   }
                                   const userData = userSnap.data() as UserData;
                                   const newBalance = (Number(userData.points) || 0) + amount;
-                                  updatedUserForUI = { ...userData, points: newBalance };
+                                  const approveNoti: UserNotificationItem = {
+                                    id: `un_${Date.now()}_${req.id}`,
+                                    type: 'point_approve',
+                                    title: '✅ ငွေသွင်းခြင်း အောင်မြင်ပါသည်',
+                                    message: `+${amount} PTS ထည့်သွင်းပေးပြီးပါပြီ။ လက်ကျန်: ${newBalance} PTS`,
+                                    remark: finalRemark || '',
+                                    amount: amount,
+                                    remainingBalance: newBalance,
+                                    provider: req.provider,
+                                    idCode: finalIdCode,
+                                    date: new Date().toISOString(),
+                                    isRead: false
+                                  };
+                                  const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
+                                  const updatedUserNotis = [approveNoti, ...existingNotis].slice(0, 15);
+                                  updatedUserForUI = { ...userData, points: newBalance, userNotifications: updatedUserNotis };
                                   updatedReqObj = {
                                     ...req,
                                     idCode: finalIdCode,
                                     status: 'approved',
                                     amount: amount,
                                     requestedAmount: req.requestedAmount || amount,
+                                    remark: finalRemark,
                                     remainingBalance: newBalance
                                   };
-                                  transaction.update(userRef, { points: newBalance });
+                                  transaction.update(userRef, { points: newBalance, userNotifications: updatedUserNotis });
                                   transaction.set(reqRef, updatedReqObj);
                                 });
 
@@ -3570,6 +3843,7 @@ export default function SweetieWorldApp() {
                                   if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
                                   if (userDetailModal?.username === finalUser.username) setUserDetailModal(finalUser);
                                   setPointRequests(prev => prev.map(p => p.id === req.id ? finalReq : p));
+                                  setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
                                   await updatePointStats(req.provider, 1, amount);
                                   showToast(`${amount} ${t.msgApproved}`);
                                 }
@@ -3604,15 +3878,46 @@ export default function SweetieWorldApp() {
                                  processingReqRef.current[req.id] = true;
                                  setProcessingReqIds(prev => ({ ...prev, [req.id]: true }));
                                  try {
+                                   const cleanReason = reason.trim();
                                    const rejectedReq: PointRequest = { 
                                        ...req, 
                                        idCode: finalIdCode,
                                        status: 'rejected', 
-                                       remark: reason 
+                                       remark: cleanReason 
                                    };
-                                   await setDoc(doc(db, "PointRequests", req.id), rejectedReq);
+                                   const userRef = doc(db, "Users", req.username.trim());
+                                   let updatedUserForUI: UserData | null = null;
+                                   await runTransaction(db, async (transaction) => {
+                                     const userSnap = await transaction.get(userRef);
+                                     transaction.set(doc(db, "PointRequests", req.id), rejectedReq);
+                                     if (userSnap.exists()) {
+                                       const userData = userSnap.data() as UserData;
+                                       const rejectNoti: UserNotificationItem = {
+                                         id: `un_${Date.now()}_${req.id}`,
+                                         type: 'point_reject',
+                                         title: '❌ ငွေသွင်းမှု ပယ်ဖျက်ခံရပါသည်',
+                                         message: `${req.provider} (ID: ${finalIdCode}) ငွေသွင်းတောင်းဆိုမှုအား Admin မှ ပယ်ဖျက်လိုက်ပါသည်။`,
+                                         remark: cleanReason,
+                                         amount: Number(req.requestedAmount || 0) || undefined,
+                                         provider: req.provider,
+                                         idCode: finalIdCode,
+                                         date: new Date().toISOString(),
+                                         isRead: false
+                                       };
+                                       const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
+                                       const updatedUserNotis = [rejectNoti, ...existingNotis].slice(0, 15);
+                                       updatedUserForUI = { ...userData, userNotifications: updatedUserNotis };
+                                       transaction.update(userRef, { userNotifications: updatedUserNotis });
+                                     }
+                                   });
+                                   if (updatedUserForUI) {
+                                     const finalUser = updatedUserForUI as UserData;
+                                     setUsers(prevUsers => prevUsers.map(u => u.username === finalUser.username ? finalUser : u));
+                                     if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
+                                   }
                                    setPointRequests(prev => prev.map(p => p.id === req.id ? rejectedReq : p));
                                    setApproveAmounts(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+                                   setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
                                    showToast("Request Rejected");
                                  } catch (err) {
                                    console.error("Reject error:", err);
@@ -3774,12 +4079,20 @@ export default function SweetieWorldApp() {
                              </td>
                              <td className="px-4 py-3 text-center">
                                {req.status === 'pending' && <span className="inline-block text-[11px] bg-[#fef3c7] text-[#b45309] border border-[#fde68a] px-2.5 py-1 rounded-full font-semibold">{t.statusPending}</span>}
-                               {req.status === 'approved' && <span className="inline-block text-[11px] bg-[#dcfce7] text-[#15803d] border border-[#86efac] px-2.5 py-1 rounded-full font-semibold">{t.statusSuccess} (+{req.amount ?? req.requestedAmount})</span>}
+                               {req.status === 'approved' && <div className="flex flex-col items-center gap-1"><span className="inline-block text-[11px] bg-[#dcfce7] text-[#15803d] border border-[#86efac] px-2.5 py-1 rounded-full font-semibold">{t.statusSuccess} (+{req.amount ?? req.requestedAmount})</span>{req.remark && <span className="text-[11px] text-[#0f766e] italic max-w-[150px] truncate" title={req.remark}>{req.remark}</span>}</div>}
                                {req.status === 'rejected' && <div className="flex flex-col items-center gap-1"><span className="inline-block text-[11px] bg-[#fee2e2] text-[#b91c1c] border border-[#fca5a5] px-2.5 py-1 rounded-full font-semibold">{t.statusRejected}</span>{req.remark && <span className="text-[11px] text-[#991b1b] italic max-w-[140px] truncate" title={req.remark}>{req.remark}</span>}</div>}
                              </td>
                              <td className="px-4 py-3 text-right">
                                <div className="flex items-center justify-end gap-2">
                                  {req.status === 'rejected' && (
+                                   <>
+                                   <input
+                                     type="text"
+                                     placeholder={lang === 'en' ? 'Remark (Optional)' : 'မှတ်ချက် (Optional)'}
+                                     value={approveRemarks[req.id] || ''}
+                                     onChange={(e) => setApproveRemarks({...approveRemarks, [req.id]: e.target.value})}
+                                     className="admin-5d-input w-32 px-2 py-1 text-xs"
+                                   />
                                    <button 
                                      disabled={!!processingReqIds[req.id]}
                                      onClick={async () => {
@@ -3787,6 +4100,7 @@ export default function SweetieWorldApp() {
                                        const rawAmt = approveAmounts[req.id] !== undefined && approveAmounts[req.id] > 0 ? approveAmounts[req.id] : Number(req.amount || req.requestedAmount || 0);
                                        const amount = Number(rawAmt);
                                        const finalIdCode = (editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode).trim() || req.idCode;
+                                       const finalRemark = (approveRemarks[req.id] || '').trim();
                                        if (!amount || amount <= 0) return setAlertModal({ message: "Please enter a valid amount." });
 
                                        processingReqRef.current[req.id] = true;
@@ -3813,17 +4127,32 @@ export default function SweetieWorldApp() {
                                            }
                                            const userData = userSnap.data() as UserData;
                                            const newBalance = (Number(userData.points) || 0) + amount;
-                                           updatedUserForUI = { ...userData, points: newBalance };
+                                           const approveNoti: UserNotificationItem = {
+                                             id: `un_${Date.now()}_${req.id}`,
+                                             type: 'point_approve',
+                                             title: '✅ ငွေသွင်းခြင်း အောင်မြင်ပါသည်',
+                                             message: `+${amount} PTS ထည့်သွင်းပေးပြီးပါပြီ။ လက်ကျန်: ${newBalance} PTS`,
+                                             remark: finalRemark || '',
+                                             amount: amount,
+                                             remainingBalance: newBalance,
+                                             provider: req.provider,
+                                             idCode: finalIdCode,
+                                             date: new Date().toISOString(),
+                                             isRead: false
+                                           };
+                                           const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
+                                           const updatedUserNotis = [approveNoti, ...existingNotis].slice(0, 15);
+                                           updatedUserForUI = { ...userData, points: newBalance, userNotifications: updatedUserNotis };
                                            updatedReqObj = {
                                              ...req,
                                              idCode: finalIdCode,
                                              status: 'approved',
                                              amount: amount,
                                              requestedAmount: amount,
-                                             remark: '',
+                                             remark: finalRemark,
                                              remainingBalance: newBalance
                                            };
-                                           transaction.update(userRef, { points: newBalance });
+                                           transaction.update(userRef, { points: newBalance, userNotifications: updatedUserNotis });
                                            transaction.set(reqRef, updatedReqObj);
                                          });
 
@@ -3834,6 +4163,7 @@ export default function SweetieWorldApp() {
                                            if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
                                            if (userDetailModal?.username === finalUser.username) setUserDetailModal(finalUser);
                                            setPointRequests(prev => prev.map(p => p.id === req.id ? finalReq : p));
+                                           setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
                                            await updatePointStats(req.provider, 1, amount);
                                            showToast(`${amount} ${t.msgApproved}`);
                                          }
@@ -3855,6 +4185,7 @@ export default function SweetieWorldApp() {
                                      className="a5d-btn a5d-green text-xs px-3 py-1.5">
                                      {processingReqIds[req.id] ? '...' : t.approveBtn}
                                    </button>
+                                   </>
                                  )}
                                  <button onClick={() => {
                                    setConfirmModal({
@@ -5318,6 +5649,7 @@ export default function SweetieWorldApp() {
 
                             try {
                               await setDoc(doc(db, "Shows", itemToSave.id), itemToSave);
+                              syncShowEpisodeLinksToGas(itemToSave as VideoCardData);
                               categoryCacheRef.current = {};
                               showDetailCacheRef.current = {};
                               await refreshLatestShowsDoc();
@@ -5401,9 +5733,15 @@ export default function SweetieWorldApp() {
               <div className="animate-fade-in space-y-5">
                 <div className="flex flex-wrap justify-between items-center gap-3">
                    <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#0284c7] pl-3">{lang === 'en' ? 'Uploaded Content' : 'တင်ထားသော ဇာတ်ကားများ'}</h3>
-                   <button onClick={handleDownloadShowsBackup} className="a5d-btn a5d-green text-xs px-4 py-2">
-                       <Download className="w-4 h-4" /> Backup Movies (Excel)
-                   </button>
+                   <div className="flex flex-wrap items-center gap-2">
+                     <button onClick={handleSyncAllShowsTo5in1} disabled={isSyncingAllLinks} className="a5d-btn a5d-blue text-xs px-4 py-2">
+                         <RefreshCw className={`w-4 h-4 ${isSyncingAllLinks ? 'animate-spin' : ''}`} />
+                         {isSyncingAllLinks ? (lang === 'en' ? 'Syncing...' : 'ပို့နေသည်...') : (lang === 'en' ? 'Sync Links → 5-in-1' : 'Link များ 5-in-1 သို့ပို့မည်')}
+                     </button>
+                     <button onClick={handleDownloadShowsBackup} className="a5d-btn a5d-green text-xs px-4 py-2">
+                         <Download className="w-4 h-4" /> Backup Movies (Excel)
+                     </button>
+                   </div>
                 </div>
 
                 {/* Database Content Summary Card */}
@@ -6505,7 +6843,7 @@ export default function SweetieWorldApp() {
                          <p className="text-xs text-[#0369a1] font-semibold mb-1">{req.provider}</p>
                          <p className="text-sm font-semibold text-[#0f2942] mb-0.5">ID: <span className="font-mono text-[#334155] bg-[#f1f5f9] border border-[#cbd5e1] px-2 py-0.5 rounded text-xs">{req.idCode}</span></p>
                          {(req.amount || req.requestedAmount) && <p className="text-xs text-[#334155] font-semibold my-1">Amount: {req.status === 'approved' ? (req.amount ?? req.requestedAmount) : (req.requestedAmount ?? req.amount)} PTS</p>}
-                         {req.remark && <p className="text-[11px] text-[#991b1b] italic mb-1">Reason: {req.remark}</p>}
+                         {req.remark && <p className={`text-[11px] italic mb-1 ${req.status === 'approved' ? 'text-[#0f766e]' : 'text-[#991b1b]'}`}>{req.status === 'approved' ? (lang === 'en' ? 'Admin Note: ' : 'Admin မှတ်ချက်: ') : t.remarkLabel}{req.remark}</p>}
                          <p className="text-[11px] text-[#64748b]">{formatDateTime(req.date)}</p>
                        </div>
                        <div className="shrink-0 text-right">
@@ -6683,6 +7021,110 @@ export default function SweetieWorldApp() {
             <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
               <button onClick={() => setConfirmModal(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
               <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="a5d-btn a5d-red flex-1 py-2.5 text-sm">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5D Personal Deposit Notification Detail Modal (User) */}
+      {userNotiDetailModal && (
+        <div className="admin-modal-5d fixed inset-0 z-[360] flex items-center justify-center p-4 bg-[#0f172a]/70 backdrop-blur-sm" onClick={() => setUserNotiDetailModal(null)}>
+          <div className="admin-modal-shell w-full max-w-md animate-fade-in" onClick={(e) => e.stopPropagation()}>
+            <div className={`px-5 py-4 flex items-center justify-between border-b-2 ${
+              userNotiDetailModal.type === 'point_approve'
+                ? 'bg-gradient-to-b from-[#064e3b] to-[#121d29] border-b-[#10b981]'
+                : 'bg-gradient-to-b from-[#450a0a] to-[#121d29] border-b-[#ef4444]'
+            }`}>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                {userNotiDetailModal.type === 'point_approve'
+                  ? <CheckCircle className="w-5 h-5 text-[#34d399]"/>
+                  : <XCircle className="w-5 h-5 text-[#f87171]"/>}
+                {userNotiDetailModal.type === 'point_approve'
+                  ? (lang === 'en' ? 'Deposit Approved' : 'ငွေသွင်းခြင်း အောင်မြင်ပါသည်')
+                  : (lang === 'en' ? 'Deposit Rejected' : 'ငွေသွင်းမှု ပယ်ဖျက်ခံရပါသည်')}
+              </h3>
+              <button onClick={() => setUserNotiDetailModal(null)} className="text-slate-300 hover:text-white"><X className="w-5 h-5"/></button>
+            </div>
+
+            <div className="p-5 bg-white space-y-3.5 text-sm">
+              <div className={`p-3.5 rounded-xl border ${
+                userNotiDetailModal.type === 'point_approve'
+                  ? 'bg-[#ecfdf5] border-[#6ee7b7] text-[#065f46]'
+                  : 'bg-[#fef2f2] border-[#fca5a5] text-[#991b1b]'
+              }`}>
+                <p className="font-bold text-sm">{userNotiDetailModal.title}</p>
+                <p className="text-xs mt-1 leading-relaxed">{userNotiDetailModal.message}</p>
+              </div>
+
+              <div className="bg-[#f4f8fc] border border-[#c5d6e8] rounded-xl p-3.5 space-y-2 text-xs">
+                {userNotiDetailModal.provider && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Payment Method:' : 'ငွေလွှဲနည်းလမ်း:'}</span>
+                    <span className="font-bold text-[#0f2942]">{userNotiDetailModal.provider}</span>
+                  </div>
+                )}
+                {userNotiDetailModal.idCode && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#5d738a] font-semibold">{t.payTxnId}:</span>
+                    <span className="font-mono font-bold text-[#0369a1]">{userNotiDetailModal.idCode}</span>
+                  </div>
+                )}
+                {userNotiDetailModal.type === 'point_approve' && userNotiDetailModal.amount !== undefined && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Points Added:' : 'ထည့်ပေးသော Point:'}</span>
+                    <span className="font-bold text-[#047857]">+{Number(userNotiDetailModal.amount).toLocaleString()} PTS</span>
+                  </div>
+                )}
+                {userNotiDetailModal.type === 'point_approve' && userNotiDetailModal.remainingBalance !== undefined && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#5d738a] font-semibold">{t.balance}</span>
+                    <span className="font-bold text-[#b45309]">{Number(userNotiDetailModal.remainingBalance).toLocaleString()} PTS</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Date & Time:' : 'ရက်စွဲနှင့် အချိန်:'}</span>
+                  <span className="text-[#334155] font-medium">{formatDateTime(userNotiDetailModal.date)}</span>
+                </div>
+              </div>
+
+              {userNotiDetailModal.type === 'point_reject' && (
+                <div className="bg-[#fef2f2] border border-[#fca5a5] border-l-4 border-l-[#dc2626] rounded-xl p-3.5">
+                  <p className="text-xs font-bold text-[#991b1b] mb-1">
+                    {lang === 'en' ? '⚠️ Rejection Reason from Admin:' : '⚠️ Admin ပယ်ဖျက်ရသည့် အကြောင်းရင်း:'}
+                  </p>
+                  <p className="text-sm font-semibold text-[#7f1d1d] whitespace-pre-wrap leading-relaxed">
+                    {userNotiDetailModal.remark || (lang === 'en' ? 'No reason specified.' : 'အကြောင်းပြချက် မရေးထားပါ။')}
+                  </p>
+                </div>
+              )}
+
+              {userNotiDetailModal.type === 'point_approve' && userNotiDetailModal.remark && (
+                <div className="bg-[#f0fdfa] border border-[#5eead4] border-l-4 border-l-[#0d9488] rounded-xl p-3.5">
+                  <p className="text-xs font-bold text-[#115e59] mb-1">
+                    {lang === 'en' ? '💬 Admin Note:' : '💬 Admin မှတ်ချက်:'}
+                  </p>
+                  <p className="text-sm font-medium text-[#0f3d56] whitespace-pre-wrap leading-relaxed">
+                    {userNotiDetailModal.remark}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex justify-end gap-2.5">
+              <button
+                onClick={() => {
+                  setUserNotiDetailModal(null);
+                  setPayStep('history');
+                  setPointModalOpen(true);
+                  fetchMyPointHistory(true);
+                }}
+                className="a5d-btn a5d-blue px-4 py-2 text-xs"
+              >
+                {t.payMenuHistory}
+              </button>
+              <button onClick={() => setUserNotiDetailModal(null)} className="a5d-btn a5d-slate px-5 py-2 text-xs">
+                {lang === 'en' ? 'Close' : 'ပိတ်မည်'}
+              </button>
             </div>
           </div>
         </div>
