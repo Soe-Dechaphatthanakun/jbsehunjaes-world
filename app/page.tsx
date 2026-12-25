@@ -922,6 +922,181 @@ export default function SweetieWorldApp() {
     }
   };
 
+  const openPointReviewModal = (req: PointRequest) => {
+    setReviewPointModal(req);
+    setReviewPointForm({
+      idCode: editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : (req.idCode || ''),
+      amount: String(approveAmounts[req.id] !== undefined && approveAmounts[req.id] > 0 ? approveAmounts[req.id] : (req.requestedAmount ?? '')),
+      remark: approveRemarks[req.id] || ''
+    });
+  };
+
+  const handleApprovePointFromModal = async () => {
+    if (!reviewPointModal) return;
+    const req = reviewPointModal;
+    if (processingReqRef.current[req.id]) return;
+
+    const amount = Number(reviewPointForm.amount);
+    const finalIdCode = reviewPointForm.idCode.trim() || req.idCode;
+    const finalRemark = reviewPointForm.remark.trim();
+    if (!amount || amount <= 0) {
+      return setAlertModal({ message: lang === 'en' ? 'Please enter a valid amount.' : 'Point ပမာဏ မှန်ကန်စွာ ထည့်ပေးပါ။' });
+    }
+
+    processingReqRef.current[req.id] = true;
+    setProcessingReqIds(prev => ({ ...prev, [req.id]: true }));
+    isSyncing.current = true;
+
+    try {
+      const targetUsername = req.username.trim();
+      const userRef = doc(db, "Users", targetUsername);
+      const reqRef = doc(db, "PointRequests", req.id);
+      let updatedUserForUI: UserData | null = null;
+      let updatedReqObj: PointRequest | null = null;
+
+      await runTransaction(db, async (transaction) => {
+        const [userSnap, reqSnap] = await Promise.all([
+          transaction.get(userRef),
+          transaction.get(reqRef)
+        ]);
+        if (!userSnap.exists()) {
+          throw new Error("USER_NOT_FOUND");
+        }
+        if (reqSnap.exists() && reqSnap.data().status === 'approved') {
+          throw new Error("ALREADY_APPROVED");
+        }
+        const userData = userSnap.data() as UserData;
+        const newBalance = (Number(userData.points) || 0) + amount;
+        const approveNoti: UserNotificationItem = {
+          id: `un_${Date.now()}_${req.id}`,
+          type: 'point_approve',
+          title: '✅ ငွေသွင်းခြင်း အောင်မြင်ပါသည်',
+          message: `+${amount} PTS ထည့်သွင်းပေးပြီးပါပြီ။ လက်ကျန်: ${newBalance} PTS`,
+          remark: finalRemark || '',
+          amount: amount,
+          remainingBalance: newBalance,
+          provider: req.provider,
+          idCode: finalIdCode,
+          date: new Date().toISOString(),
+          isRead: false
+        };
+        const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
+        const updatedUserNotis = [approveNoti, ...existingNotis].slice(0, 15);
+        updatedUserForUI = { ...userData, points: newBalance, userNotifications: updatedUserNotis };
+        updatedReqObj = {
+          ...req,
+          idCode: finalIdCode,
+          status: 'approved',
+          amount: amount,
+          requestedAmount: req.requestedAmount || amount,
+          remark: finalRemark,
+          remainingBalance: newBalance
+        };
+        transaction.update(userRef, { points: newBalance, userNotifications: updatedUserNotis });
+        transaction.set(reqRef, updatedReqObj);
+      });
+
+      if (updatedUserForUI && updatedReqObj) {
+        const finalUser = updatedUserForUI as UserData;
+        const finalReq = updatedReqObj as PointRequest;
+        setUsers(prevUsers => prevUsers.some(u => u.username === finalUser.username) ? prevUsers.map(u => u.username === finalUser.username ? finalUser : u) : [finalUser, ...prevUsers]);
+        if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
+        if (userDetailModal?.username === finalUser.username) setUserDetailModal(finalUser);
+        setPointRequests(prev => prev.map(p => p.id === req.id ? finalReq : p));
+        setApproveAmounts(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+        setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+        setEditIdCodes(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+        setReviewPointModal(null);
+        await updatePointStats(req.provider, 1, amount);
+        showToast(`${amount} ${t.msgApproved}`);
+      }
+    } catch (error: any) {
+      console.error("Error approving points: ", error);
+      if (error?.message === "USER_NOT_FOUND") {
+        setAlertModal({ message: `Error: "${req.username}" ကို Users Database တွင် ရှာမတွေ့ပါ။` });
+      } else if (error?.message === "ALREADY_APPROVED") {
+        setReviewPointModal(null);
+        showToast("ဤ Request ကို အတည်ပြုပြီးသား ဖြစ်ပါသည်။");
+      } else {
+        setAlertModal({ message: "Point ထည့်ပေးရာတွင် အင်တာနက် သို့မဟုတ် Database အမှားဖြစ်ပေါ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။" });
+      }
+    } finally {
+      processingReqRef.current[req.id] = false;
+      setProcessingReqIds(prev => ({ ...prev, [req.id]: false }));
+      isSyncing.current = false;
+    }
+  };
+
+  const handleRejectPointFromModal = async () => {
+    if (!reviewPointModal) return;
+    const req = reviewPointModal;
+    if (processingReqRef.current[req.id]) return;
+
+    const cleanReason = reviewPointForm.remark.trim();
+    if (!cleanReason) {
+      return setAlertModal({
+        message: lang === 'en'
+          ? 'Please enter a rejection reason (Remark) before rejecting.'
+          : 'ပယ်ဖျက်ရသည့် အကြောင်းရင်း (Remark) ကို မဖြစ်မနေ ရေးထည့်ပေးပါ။'
+      });
+    }
+
+    const finalIdCode = reviewPointForm.idCode.trim() || req.idCode;
+    processingReqRef.current[req.id] = true;
+    setProcessingReqIds(prev => ({ ...prev, [req.id]: true }));
+
+    try {
+      const rejectedReq: PointRequest = {
+        ...req,
+        idCode: finalIdCode,
+        status: 'rejected',
+        remark: cleanReason
+      };
+      const userRef = doc(db, "Users", req.username.trim());
+      let updatedUserForUI: UserData | null = null;
+      await runTransaction(db, async (transaction) => {
+        const userSnap = await transaction.get(userRef);
+        transaction.set(doc(db, "PointRequests", req.id), rejectedReq);
+        if (userSnap.exists()) {
+          const userData = userSnap.data() as UserData;
+          const rejectNoti: UserNotificationItem = {
+            id: `un_${Date.now()}_${req.id}`,
+            type: 'point_reject',
+            title: '❌ ငွေသွင်းမှု ပယ်ဖျက်ခံရပါသည်',
+            message: `${req.provider} (ID: ${finalIdCode}) ငွေသွင်းတောင်းဆိုမှုအား Admin မှ ပယ်ဖျက်လိုက်ပါသည်။`,
+            remark: cleanReason,
+            amount: Number(req.requestedAmount || 0) || undefined,
+            provider: req.provider,
+            idCode: finalIdCode,
+            date: new Date().toISOString(),
+            isRead: false
+          };
+          const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
+          const updatedUserNotis = [rejectNoti, ...existingNotis].slice(0, 15);
+          updatedUserForUI = { ...userData, userNotifications: updatedUserNotis };
+          transaction.update(userRef, { userNotifications: updatedUserNotis });
+        }
+      });
+      if (updatedUserForUI) {
+        const finalUser = updatedUserForUI as UserData;
+        setUsers(prevUsers => prevUsers.map(u => u.username === finalUser.username ? finalUser : u));
+        if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
+      }
+      setPointRequests(prev => prev.map(p => p.id === req.id ? rejectedReq : p));
+      setApproveAmounts(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+      setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+      setEditIdCodes(prev => { const next = { ...prev }; delete next[req.id]; return next; });
+      setReviewPointModal(null);
+      showToast("Request Rejected");
+    } catch (err) {
+      console.error("Reject error:", err);
+      setAlertModal({ message: "Reject လုပ်ရာတွင် အမှားအယွင်းဖြစ်ပေါ်နေပါသည်။" });
+    } finally {
+      processingReqRef.current[req.id] = false;
+      setProcessingReqIds(prev => ({ ...prev, [req.id]: false }));
+    }
+  };
+
   const handleOpenEpisodeLink = (
     url: string,
     epLabel: string,
@@ -1018,6 +1193,8 @@ export default function SweetieWorldApp() {
   const [approveRemarks, setApproveRemarks] = useState<Record<string, string>>({});
   const [userNotiDetailModal, setUserNotiDetailModal] = useState<UserNotificationItem | null>(null);
   const [isSyncingAllLinks, setIsSyncingAllLinks] = useState(false);
+  const [reviewPointModal, setReviewPointModal] = useState<PointRequest | null>(null);
+  const [reviewPointForm, setReviewPointForm] = useState<{ idCode: string; amount: string; remark: string }>({ idCode: '', amount: '', remark: '' });
   const [editIdCodes, setEditIdCodes] = useState<Record<string, string>>({});
   const [isSubmittingPoint, setIsSubmittingPoint] = useState(false);
   const isSubmittingPointRef = useRef(false);
@@ -3737,204 +3914,78 @@ export default function SweetieWorldApp() {
             )}
 
 	{adminActiveTab === 'points' && (
-              <div className="animate-fade-in space-y-6">
-                <div className="flex justify-between items-center">
+              <div className="animate-fade-in space-y-5">
+                <div className="flex flex-wrap justify-between items-center gap-3">
                   <h3 className="text-xl font-bold text-[#0f2942] border-l-4 border-[#f59e0b] pl-3">{t.pointReqs}</h3>
                   <button onClick={() => syncLatestData(true)} className="a5d-btn a5d-blue text-xs px-4 py-2">
                       <RefreshCw className="w-4 h-4 group-active:rotate-180 transition-transform duration-300" /> Sync
                   </button>
                 </div>
-                <div className="admin-5d-panel p-5">
-                  <div className="space-y-3">
-                    {adminFilteredPoints.length === 0 ? <p className="text-[#64748b] text-sm py-8 text-center bg-white rounded-xl border border-[#d5e1ee]">{t.noReqs}</p> : adminFilteredPoints.map(req => (
-                      <div key={req.id} className="bg-white p-4 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between border border-[#c5d6e8] border-l-4 border-l-[#f59e0b] shadow-sm gap-4">
-                        <div>
-                          <p className="text-sm font-semibold text-[#0f2942] mb-1">User: <span className="text-[#0f766e] font-bold">{req.username}</span></p>
-                          <p className="text-xs text-[#486581] mb-0.5">Provider: <strong className="text-[#0369a1]">{req.provider}</strong></p>
-                          <p className="text-xs text-[#92400e] font-mono bg-[#fef3c7] inline-block px-2 py-0.5 rounded border border-[#fcd34d] my-0.5">Txn ID: {editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}</p>
-                          {req.requestedAmount && <p className="text-xs text-[#047857] font-bold mt-0.5">Amount: {req.requestedAmount} PTS</p>}
-                          <p className="text-[11px] text-[#64748b] mt-1">{formatDateTime(req.date)}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                          <input 
-                            type="text" placeholder="Txn ID" value={editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode}
-                            onChange={(e) => setEditIdCodes({...editIdCodes, [req.id]: e.target.value})}
-                            className="admin-5d-input w-40 p-2 text-xs font-mono"
-                          />
-                          <input 
-                            type="number" min="1" placeholder="Amount" value={approveAmounts[req.id] !== undefined ? approveAmounts[req.id] : (req.requestedAmount ?? '')}
-                            onChange={(e) => setApproveAmounts({...approveAmounts, [req.id]: e.target.value === '' ? 0 : Number(e.target.value)})}
-                            className="admin-5d-input w-24 p-2 text-xs font-semibold"
-                          />
-                          <input
-                            type="text"
-                            placeholder={lang === 'en' ? 'Remark (Optional)...' : 'မှတ်ချက် (ရေးလိုကရေးရန်)...'}
-                            value={approveRemarks[req.id] || ''}
-                            onChange={(e) => setApproveRemarks({...approveRemarks, [req.id]: e.target.value})}
-                            className="admin-5d-input w-44 p-2 text-xs"
-                          />
-                          <button 
-                            disabled={!!processingReqIds[req.id]}
-                            onClick={async () => {
-                              if (processingReqRef.current[req.id]) return;
-                              const rawAmt = approveAmounts[req.id] !== undefined && approveAmounts[req.id] > 0 ? approveAmounts[req.id] : Number(req.requestedAmount || 0);
-                              const amount = Number(rawAmt);
-                              const finalIdCode = (editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode).trim() || req.idCode;
-                              const finalRemark = (approveRemarks[req.id] || '').trim();
-                              if (!amount || amount <= 0) return setAlertModal({ message: "Please enter a valid amount." });
 
-                              processingReqRef.current[req.id] = true;
-                              setProcessingReqIds(prev => ({ ...prev, [req.id]: true }));
-                              isSyncing.current = true;
-
-                              try {
-                                const targetUsername = req.username.trim();
-                                const userRef = doc(db, "Users", targetUsername);
-                                const reqRef = doc(db, "PointRequests", req.id);
-                                let updatedUserForUI: UserData | null = null;
-                                let updatedReqObj: PointRequest | null = null;
-
-                                await runTransaction(db, async (transaction) => {
-                                  const [userSnap, reqSnap] = await Promise.all([
-                                    transaction.get(userRef),
-                                    transaction.get(reqRef)
-                                  ]);
-                                  if (!userSnap.exists()) {
-                                    throw new Error("USER_NOT_FOUND");
-                                  }
-                                  if (reqSnap.exists() && reqSnap.data().status === 'approved') {
-                                    throw new Error("ALREADY_APPROVED");
-                                  }
-                                  const userData = userSnap.data() as UserData;
-                                  const newBalance = (Number(userData.points) || 0) + amount;
-                                  const approveNoti: UserNotificationItem = {
-                                    id: `un_${Date.now()}_${req.id}`,
-                                    type: 'point_approve',
-                                    title: '✅ ငွေသွင်းခြင်း အောင်မြင်ပါသည်',
-                                    message: `+${amount} PTS ထည့်သွင်းပေးပြီးပါပြီ။ လက်ကျန်: ${newBalance} PTS`,
-                                    remark: finalRemark || '',
-                                    amount: amount,
-                                    remainingBalance: newBalance,
-                                    provider: req.provider,
-                                    idCode: finalIdCode,
-                                    date: new Date().toISOString(),
-                                    isRead: false
-                                  };
-                                  const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
-                                  const updatedUserNotis = [approveNoti, ...existingNotis].slice(0, 15);
-                                  updatedUserForUI = { ...userData, points: newBalance, userNotifications: updatedUserNotis };
-                                  updatedReqObj = {
-                                    ...req,
-                                    idCode: finalIdCode,
-                                    status: 'approved',
-                                    amount: amount,
-                                    requestedAmount: req.requestedAmount || amount,
-                                    remark: finalRemark,
-                                    remainingBalance: newBalance
-                                  };
-                                  transaction.update(userRef, { points: newBalance, userNotifications: updatedUserNotis });
-                                  transaction.set(reqRef, updatedReqObj);
-                                });
-
-                                if (updatedUserForUI && updatedReqObj) {
-                                  const finalUser = updatedUserForUI as UserData;
-                                  const finalReq = updatedReqObj as PointRequest;
-                                  setUsers(prevUsers => prevUsers.some(u => u.username === finalUser.username) ? prevUsers.map(u => u.username === finalUser.username ? finalUser : u) : [finalUser, ...prevUsers]);
-                                  if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
-                                  if (userDetailModal?.username === finalUser.username) setUserDetailModal(finalUser);
-                                  setPointRequests(prev => prev.map(p => p.id === req.id ? finalReq : p));
-                                  setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
-                                  await updatePointStats(req.provider, 1, amount);
-                                  showToast(`${amount} ${t.msgApproved}`);
-                                }
-                              } catch (error: any) {
-                                console.error("Error approving points: ", error);
-                                if (error?.message === "USER_NOT_FOUND") {
-                                  setAlertModal({ message: `Error: "${req.username}" ကို Users Database တွင် ရှာမတွေ့ပါ။` });
-                                } else if (error?.message === "ALREADY_APPROVED") {
-                                  showToast("ဤ Request ကို အတည်ပြုပြီးသား ဖြစ်ပါသည်။");
-                                } else {
-                                  setAlertModal({ message: "Point ထည့်ပေးရာတွင် အင်တာနက် သို့မဟုတ် Database အမှားဖြစ်ပေါ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။" });
-                                }
-                              } finally {
-                                processingReqRef.current[req.id] = false;
-                                setProcessingReqIds(prev => ({ ...prev, [req.id]: false }));
-                                isSyncing.current = false;
-                              }
-                            }} 
-                            className="a5d-btn a5d-green text-xs px-4 py-2 flex-1 md:flex-none">
-                            {processingReqIds[req.id] ? 'Processing...' : t.approveBtn}
-                          </button>
-                          
-                          <button 
-                            disabled={!!processingReqIds[req.id]}
-                            onClick={() => {
-                             const finalIdCode = (editIdCodes[req.id] !== undefined ? editIdCodes[req.id] : req.idCode).trim() || req.idCode;
-                             setPromptModal({
-                               title: t.confirmRejectTitle,
-                               placeholder: t.rejectPlaceholder,
-                               onSubmit: async (reason) => {
-                                 if (processingReqRef.current[req.id]) return;
-                                 processingReqRef.current[req.id] = true;
-                                 setProcessingReqIds(prev => ({ ...prev, [req.id]: true }));
-                                 try {
-                                   const cleanReason = reason.trim();
-                                   const rejectedReq: PointRequest = { 
-                                       ...req, 
-                                       idCode: finalIdCode,
-                                       status: 'rejected', 
-                                       remark: cleanReason 
-                                   };
-                                   const userRef = doc(db, "Users", req.username.trim());
-                                   let updatedUserForUI: UserData | null = null;
-                                   await runTransaction(db, async (transaction) => {
-                                     const userSnap = await transaction.get(userRef);
-                                     transaction.set(doc(db, "PointRequests", req.id), rejectedReq);
-                                     if (userSnap.exists()) {
-                                       const userData = userSnap.data() as UserData;
-                                       const rejectNoti: UserNotificationItem = {
-                                         id: `un_${Date.now()}_${req.id}`,
-                                         type: 'point_reject',
-                                         title: '❌ ငွေသွင်းမှု ပယ်ဖျက်ခံရပါသည်',
-                                         message: `${req.provider} (ID: ${finalIdCode}) ငွေသွင်းတောင်းဆိုမှုအား Admin မှ ပယ်ဖျက်လိုက်ပါသည်။`,
-                                         remark: cleanReason,
-                                         amount: Number(req.requestedAmount || 0) || undefined,
-                                         provider: req.provider,
-                                         idCode: finalIdCode,
-                                         date: new Date().toISOString(),
-                                         isRead: false
-                                       };
-                                       const existingNotis = Array.isArray(userData.userNotifications) ? userData.userNotifications : [];
-                                       const updatedUserNotis = [rejectNoti, ...existingNotis].slice(0, 15);
-                                       updatedUserForUI = { ...userData, userNotifications: updatedUserNotis };
-                                       transaction.update(userRef, { userNotifications: updatedUserNotis });
-                                     }
-                                   });
-                                   if (updatedUserForUI) {
-                                     const finalUser = updatedUserForUI as UserData;
-                                     setUsers(prevUsers => prevUsers.map(u => u.username === finalUser.username ? finalUser : u));
-                                     if (currentUser?.username === finalUser.username) setCurrentUser(finalUser);
-                                   }
-                                   setPointRequests(prev => prev.map(p => p.id === req.id ? rejectedReq : p));
-                                   setApproveAmounts(prev => { const next = { ...prev }; delete next[req.id]; return next; });
-                                   setApproveRemarks(prev => { const next = { ...prev }; delete next[req.id]; return next; });
-                                   showToast("Request Rejected");
-                                 } catch (err) {
-                                   console.error("Reject error:", err);
-                                   setAlertModal({ message: "Reject လုပ်ရာတွင် အမှားအယွင်းဖြစ်ပေါ်နေပါသည်။" });
-                                 } finally {
-                                   processingReqRef.current[req.id] = false;
-                                   setProcessingReqIds(prev => ({ ...prev, [req.id]: false }));
-                                 }
-                               }
-                             });
-                          }} className="a5d-btn a5d-red text-xs px-4 py-2 flex-1 md:flex-none">
-                            {t.rejectBtn}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                <div className="admin-5d-panel p-5 space-y-4">
+                  <div className="admin-5d-basin p-3 flex flex-wrap justify-between items-center gap-3">
+                    <div className="relative flex-1 min-w-[200px] max-w-md">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                      <input
+                        type="text"
+                        placeholder={t.searchPoint}
+                        value={adminPointSearch}
+                        onChange={e => setAdminPointSearch(e.target.value)}
+                        className="admin-5d-input w-full pl-9 pr-4 py-2 text-xs"
+                      />
+                    </div>
+                    <span className="text-xs font-semibold text-[#92400e] bg-[#fffbeb] border border-[#fcd34d] px-3 py-1.5 rounded-lg">
+                      ⏳ Pending: <strong>{adminFilteredPoints.length}</strong>
+                    </span>
                   </div>
+
+                  {adminFilteredPoints.length === 0 ? (
+                    <p className="text-[#64748b] text-sm py-10 text-center bg-white rounded-xl border border-[#d5e1ee]">{t.noReqs}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {adminFilteredPoints.map(req => (
+                        <button
+                          key={req.id}
+                          type="button"
+                          onClick={() => openPointReviewModal(req)}
+                          className="text-left bg-white hover:bg-[#f4f9ff] rounded-2xl p-4 border border-[#bfd0e2] border-l-4 border-l-[#f59e0b] shadow-[0_3px_0_#c5d6e8,0_6px_16px_rgba(15,23,42,0.06)] transition flex flex-col justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="space-y-2 w-full">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-semibold text-[#64748b] block">{lang === 'en' ? 'Username' : 'အကောင့်အမည်'}</span>
+                                <p className="text-base font-bold text-[#0f766e] truncate">{req.username}</p>
+                              </div>
+                              <span className="shrink-0 text-[11px] font-bold bg-[#e0f2fe] text-[#0369a1] border border-[#7dd3fc] px-2.5 py-1 rounded-full">
+                                {req.provider}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 bg-[#f8fbfe] border border-[#dce6f0] rounded-xl px-3 py-2">
+                              <span className="text-xs font-semibold text-[#486581]">{lang === 'en' ? 'Amount' : 'ပမာဏ'}</span>
+                              <span className="text-base font-bold text-[#047857]">
+                                {req.requestedAmount ? `${Number(req.requestedAmount).toLocaleString()} PTS` : '-'}
+                              </span>
+                            </div>
+
+                            <div className="bg-[#fffbeb] border border-[#fde68a] rounded-xl px-3 py-2">
+                              <span className="text-[10.5px] font-bold text-[#92400e] block mb-0.5">Transaction ID</span>
+                              <p className="text-xs font-mono font-semibold text-[#78350f] break-all">{req.idCode}</p>
+                            </div>
+                          </div>
+
+                          <div className="pt-2.5 border-t border-[#e2ebf4] flex items-center justify-between gap-2 w-full">
+                            <span className="text-[11px] text-[#64748b] font-medium flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-[#94a3b8]" /> {formatDateTime(req.date)}
+                            </span>
+                            <span className="text-xs font-bold text-[#0284c7] flex items-center gap-0.5 shrink-0">
+                              {lang === 'en' ? 'Review' : 'စစ်ဆေးမည်'} <ChevronRight className="w-4 h-4" />
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -7021,6 +7072,139 @@ export default function SweetieWorldApp() {
             <div className="px-5 py-3 bg-[#eef4fa] border-t border-[#cddbe8] flex gap-3">
               <button onClick={() => setConfirmModal(null)} className="a5d-btn a5d-slate px-5 py-2.5 text-sm">{t.cancelBtn}</button>
               <button onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }} className="a5d-btn a5d-red flex-1 py-2.5 text-sm">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5D Admin Point Request Review / Approve / Reject Modal */}
+      {reviewPointModal && (
+        <div
+          className="admin-modal-5d fixed inset-0 z-[340] flex items-center justify-center p-4 bg-[#0f172a]/72 backdrop-blur-sm"
+          onClick={() => { if (!processingReqIds[reviewPointModal.id]) setReviewPointModal(null); }}
+        >
+          <div className="admin-modal-shell w-full max-w-md animate-fade-in" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-hdr px-5 py-4 flex items-center justify-between border-b-2 border-b-[#f59e0b]">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Coins className="w-5 h-5 text-[#fcd34d]" />
+                {lang === 'en' ? 'Review Point Request' : 'ငွေသွင်းတောင်းဆိုမှု စစ်ဆေးရန်'}
+              </h3>
+              <button
+                type="button"
+                disabled={!!processingReqIds[reviewPointModal.id]}
+                onClick={() => setReviewPointModal(null)}
+                className="text-slate-300 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 bg-white space-y-4">
+              {/* Summary Detail Card */}
+              <div className="bg-[#f4f8fc] border border-[#bfd0e2] border-l-4 border-l-[#0284c7] rounded-xl p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Username:' : 'အကောင့်အမည်:'}</span>
+                  <span className="text-sm font-bold text-[#0f766e]">{reviewPointModal.username}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Payment Method:' : 'ငွေလွှဲနည်းလမ်း:'}</span>
+                  <span className="font-bold text-[#0369a1] bg-[#e0f2fe] border border-[#7dd3fc] px-2.5 py-0.5 rounded-full">{reviewPointModal.provider}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Requested Amount:' : 'တောင်းဆိုသော ပမာဏ:'}</span>
+                  <span className="font-bold text-[#047857]">{reviewPointModal.requestedAmount ? `${Number(reviewPointModal.requestedAmount).toLocaleString()} PTS` : '-'}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#5d738a] font-semibold">{lang === 'en' ? 'Submitted Time:' : 'တင်သွင်းချိန်:'}</span>
+                  <span className="text-[#334155] font-medium">{formatDateTime(reviewPointModal.date)}</span>
+                </div>
+              </div>
+
+              {/* Editable Txn ID + Copy */}
+              <div>
+                <label className="block text-xs font-bold text-[#1e354d] mb-1.5">
+                  {lang === 'en' ? 'Transaction ID (Editable)' : 'ငွေလွှဲ ID (Txn ID)'}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={reviewPointForm.idCode}
+                    onChange={e => setReviewPointForm(prev => ({ ...prev, idCode: e.target.value }))}
+                    className="admin-5d-input flex-1 p-2.5 text-xs font-mono font-semibold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(reviewPointForm.idCode || reviewPointModal.idCode)}
+                    className="a5d-btn a5d-blue px-3 py-2.5 text-xs shrink-0"
+                    title="Copy Txn ID"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Editable Amount */}
+              <div>
+                <label className="block text-xs font-bold text-[#1e354d] mb-1.5">
+                  {lang === 'en' ? 'Points to Approve (PTS)' : 'ထည့်ပေးမည့် Point ပမာဏ (PTS)'}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Amount"
+                  value={reviewPointForm.amount}
+                  onChange={e => setReviewPointForm(prev => ({ ...prev, amount: e.target.value }))}
+                  className="admin-5d-input w-full p-2.5 text-sm font-bold text-[#047857]"
+                />
+              </div>
+
+              {/* Remark (Optional for Approve, Required for Reject) */}
+              <div>
+                <label className="block text-xs font-bold text-[#1e354d] mb-1">
+                  {lang === 'en' ? 'Remark / Reason' : 'မှတ်ချက် / အကြောင်းပြချက် (Remark)'}
+                </label>
+                <p className="text-[11px] text-[#5d738a] mb-1.5">
+                  {lang === 'en'
+                    ? 'Optional when Approving • Required when Rejecting (shown to user in notification pop-up).'
+                    : 'Approve ပေးလျှင် ရေးလိုကရေးနိုင်သည် (ဗလာထားလည်းရ) • Reject လုပ်လျှင် မဖြစ်မနေရေးရမည်။'}
+                </p>
+                <textarea
+                  rows={2}
+                  placeholder={lang === 'en' ? 'Enter note for user or rejection reason...' : 'User ထံပို့မည့် မှတ်ချက် (သို့) ပယ်ဖျက်ရသည့် အကြောင်းရင်း ရေးထည့်ပါ...'}
+                  value={reviewPointForm.remark}
+                  onChange={e => setReviewPointForm(prev => ({ ...prev, remark: e.target.value }))}
+                  className="admin-5d-input w-full p-2.5 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#eef4fa] border-t border-[#cddbe8] flex flex-wrap justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={!!processingReqIds[reviewPointModal.id]}
+                onClick={() => setReviewPointModal(null)}
+                className="a5d-btn a5d-slate px-4 py-2 text-xs"
+              >
+                {t.cancelBtn}
+              </button>
+              <button
+                type="button"
+                disabled={!!processingReqIds[reviewPointModal.id]}
+                onClick={handleRejectPointFromModal}
+                className="a5d-btn a5d-red px-4 py-2 text-xs"
+              >
+                <XCircle className="w-4 h-4" />
+                {processingReqIds[reviewPointModal.id] ? '...' : t.rejectBtn}
+              </button>
+              <button
+                type="button"
+                disabled={!!processingReqIds[reviewPointModal.id]}
+                onClick={handleApprovePointFromModal}
+                className="a5d-btn a5d-green px-5 py-2 text-xs"
+              >
+                <CheckCircle className="w-4 h-4" />
+                {processingReqIds[reviewPointModal.id] ? 'Processing...' : t.approveBtn}
+              </button>
             </div>
           </div>
         </div>
