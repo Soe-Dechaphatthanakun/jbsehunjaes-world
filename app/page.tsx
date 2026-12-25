@@ -1239,6 +1239,9 @@ export default function SweetieWorldApp() {
   const [methodDetailPerPage, setMethodDetailPerPage] = useState(10);
   const [userPointsPage, setUserPointsPage] = useState(1);
   const [userPointsPerPage, setUserPointsPerPage] = useState(10);
+  const [freeChannelsSearch, setFreeChannelsSearch] = useState('');
+  const [freeChannelsPage, setFreeChannelsPage] = useState(1);
+  const [freeChannelsPerPage, setFreeChannelsPerPage] = useState(10);
   
   const [bulkDeleteDateFrom, setBulkDeleteDateFrom] = useState('');
   const [bulkDeleteDateTo, setBulkDeleteDateTo] = useState('');
@@ -4651,19 +4654,65 @@ export default function SweetieWorldApp() {
                       </div>
                     )}
 
-                    {activeSettingsSection === 'freeChannels' && (
+                    {activeSettingsSection === 'freeChannels' && (() => {
+                      const allFreeChannels = siteConfig.freePrivateChannels || [];
+                      const freeQ = freeChannelsSearch.trim().toLowerCase();
+                      const filteredFreeChannels = freeQ
+                        ? allFreeChannels.filter(ch =>
+                            (ch.name || '').toLowerCase().includes(freeQ) ||
+                            (ch.channelId || '').toLowerCase().includes(freeQ) ||
+                            (ch.inviteUrl || '').toLowerCase().includes(freeQ)
+                          )
+                        : allFreeChannels;
+                      const totalFreePages = Math.ceil(filteredFreeChannels.length / freeChannelsPerPage) || 1;
+                      const safeFreePage = Math.min(freeChannelsPage, totalFreePages);
+                      const paginatedFreeChannels = filteredFreeChannels.slice(
+                        (safeFreePage - 1) * freeChannelsPerPage,
+                        safeFreePage * freeChannelsPerPage
+                      );
+                      return (
                       <div className="admin-5d-card p-6">
                         <h4 className="text-base font-bold text-[#581c87] mb-1 pb-2 border-b border-[#e9d5ff]">🔒 Free Private Channels (Long Series)</h4>
                         <p className="text-xs text-[#486581] bg-[#f5f3ff] border border-[#ddd6fe] rounded-lg px-3 py-2 mt-3 mb-4">
                           Free တင်သည့် Private Channel များကို ဒီမှာထည့်ပြီး SAVE ALL SETTINGS နှိပ်ပါ။ (VIP Channel များကို မထည့်ရပါ)
                         </p>
+                        <div className="admin-5d-basin p-3 flex flex-wrap justify-between items-center mb-4 gap-3">
+                          <div className="relative flex-1 min-w-[220px] max-w-md">
+                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+                            <input
+                              type="text"
+                              placeholder={lang === 'en' ? 'Search Channel Name, ID or Invite Link...' : 'Channel နာမည်၊ ID သို့မဟုတ် Invite Link ရှာရန်...'}
+                              value={freeChannelsSearch}
+                              onChange={e => { setFreeChannelsSearch(e.target.value); setFreeChannelsPage(1); }}
+                              className="admin-5d-input w-full pl-9 pr-8 py-2 text-xs"
+                            />
+                            {freeChannelsSearch && (
+                              <button
+                                type="button"
+                                onClick={() => { setFreeChannelsSearch(''); setFreeChannelsPage(1); }}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]"
+                                title="Clear"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-xs font-semibold text-[#334e68] bg-white border border-[#b8cae0] px-3 py-1.5 rounded-lg">
+                            {lang === 'en' ? 'Showing:' : 'ပြသနေသည်:'} <strong className="text-[#6d28d9]">{filteredFreeChannels.length}</strong> / {allFreeChannels.length}
+                          </span>
+                        </div>
                         <div className="space-y-3">
-                          {(!siteConfig.freePrivateChannels || siteConfig.freePrivateChannels.length === 0) && (
+                          {allFreeChannels.length === 0 && (
                             <p className="text-xs text-[#64748b] text-center py-4 bg-[#f8fbfe] rounded-xl border border-dashed border-[#cbd5e1]">
                               {lang === 'en' ? 'No Free Private Channels added yet.' : 'Free Private Channel မထည့်ရသေးပါ။'}
                             </p>
                           )}
-                          {siteConfig.freePrivateChannels?.map((ch, idx) => (
+                          {allFreeChannels.length > 0 && filteredFreeChannels.length === 0 && (
+                            <p className="text-xs text-[#64748b] text-center py-4 bg-[#f8fbfe] rounded-xl border border-dashed border-[#cbd5e1]">
+                              {lang === 'en' ? 'No matching channels found.' : 'ရှာဖွေထားသော Channel မတွေ့ပါ။'}
+                            </p>
+                          )}
+                          {paginatedFreeChannels.map((ch) => (
                             <div key={ch.id} className="flex flex-col gap-2 p-3.5 bg-[#f8f5ff] rounded-xl border border-[#d8b4fe]">
                               <div className="flex flex-col sm:flex-row items-center gap-2">
                                 <input
@@ -4671,8 +4720,8 @@ export default function SweetieWorldApp() {
                                   placeholder="Channel Name"
                                   value={ch.name}
                                   onChange={e => {
-                                    const updated = [...(siteConfig.freePrivateChannels || [])];
-                                    updated[idx] = { ...updated[idx], name: e.target.value };
+                                    const val = e.target.value;
+                                    const updated = (siteConfig.freePrivateChannels || []).map(c => c.id === ch.id ? { ...c, name: val } : c);
                                     setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
                                   }}
                                   className="admin-5d-input w-full sm:flex-1 p-2 text-xs font-semibold"
@@ -4682,8 +4731,8 @@ export default function SweetieWorldApp() {
                                   placeholder="Channel ID"
                                   value={ch.channelId}
                                   onChange={e => {
-                                    const updated = [...(siteConfig.freePrivateChannels || [])];
-                                    updated[idx] = { ...updated[idx], channelId: e.target.value };
+                                    const val = e.target.value;
+                                    const updated = (siteConfig.freePrivateChannels || []).map(c => c.id === ch.id ? { ...c, channelId: val } : c);
                                     setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
                                   }}
                                   className="admin-5d-input w-full sm:w-44 p-2 text-xs font-mono"
@@ -4703,8 +4752,8 @@ export default function SweetieWorldApp() {
                                 placeholder="Invite Link (https://t.me/+...)"
                                 value={ch.inviteUrl}
                                 onChange={e => {
-                                  const updated = [...(siteConfig.freePrivateChannels || [])];
-                                  updated[idx] = { ...updated[idx], inviteUrl: e.target.value };
+                                  const val = e.target.value;
+                                  const updated = (siteConfig.freePrivateChannels || []).map(c => c.id === ch.id ? { ...c, inviteUrl: val } : c);
                                   setSiteConfig({ ...siteConfig, freePrivateChannels: updated });
                                 }}
                                 className="admin-5d-input w-full p-2 text-xs"
@@ -4712,6 +4761,7 @@ export default function SweetieWorldApp() {
                             </div>
                           ))}
                         </div>
+                        {filteredFreeChannels.length > 0 && renderPagination(safeFreePage, setFreeChannelsPage, freeChannelsPerPage, setFreeChannelsPerPage, filteredFreeChannels.length)}
                         <div className="flex flex-col gap-2.5 mt-5 pt-4 border-t border-[#e2ebf4]">
                           <p className="text-xs font-bold text-[#0f3d56]">➕ {lang === 'en' ? 'Add New Free Private Channel' : 'Free Private Channel အသစ်ထပ်ထည့်ရန်'}</p>
                           <div className="flex flex-col sm:flex-row gap-2">
@@ -4762,6 +4812,8 @@ export default function SweetieWorldApp() {
                                   ]
                                 });
                                 setNewFreeChannel({ channelId: '', name: '', inviteUrl: '' });
+                                setFreeChannelsSearch('');
+                                setFreeChannelsPage(Math.ceil((existing.length + 1) / freeChannelsPerPage) || 1);
                                 showToast('Channel ထည့်ပြီးပါပြီ။ SAVE ALL SETTINGS နှိပ်သိမ်းပေးပါ။');
                               }}
                               className="a5d-btn a5d-purple px-5 py-2.5 text-sm w-full sm:w-auto"
@@ -4771,7 +4823,8 @@ export default function SweetieWorldApp() {
                           </div>
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {activeSettingsSection === 'payments' && (
                       <div className="admin-5d-card p-6">
