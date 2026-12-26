@@ -5591,13 +5591,13 @@ export default function SweetieWorldApp() {
                             {newVideo.episodes.map((ep, idx) => (
                               <div key={idx} className="flex flex-col gap-3 w-full bg-[#f4f8fc] p-4 rounded-xl border border-[#c5d6e8]">
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                  <input type="text" value={ep.epLabel || ''} onChange={e => {
+                                  <input type="text" placeholder="EP 1 / အပိုင်းအမည်..." value={ep.epLabel || ''} onChange={e => {
                                     const eps = [...newVideo.episodes!]; eps[idx].epLabel = e.target.value; setNewVideo({...newVideo, episodes: eps});
-                                  }} className="bg-[#e0ecff] text-[#1e40af] text-xs font-bold px-2 py-2 rounded-lg w-24 text-center outline-none border border-[#93c5fd] focus:border-[#0284c7]" />
+                                  }} className="bg-[#e0ecff] text-[#1e40af] text-xs font-bold px-3 py-2 rounded-lg flex-1 min-w-[220px] text-left outline-none border border-[#93c5fd] focus:border-[#0284c7]" />
 
-                                  <span className="text-[#486581] text-xs font-semibold">Schedule:</span>
-                                  <div className="flex-1 flex gap-2 min-w-[220px]">
-                                    <div className="relative flex-1">
+                                  <span className="text-[#486581] text-xs font-semibold shrink-0">Schedule:</span>
+                                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                    <div className="relative w-[150px] shrink-0">
                                       <Calendar className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
                                       <input
                                         type="date"
@@ -5617,7 +5617,7 @@ export default function SweetieWorldApp() {
                                         className="admin-5d-input pl-8 pr-2 py-2 text-xs w-full"
                                       />
                                     </div>
-                                    <div className="relative flex-1">
+                                    <div className="relative w-[118px] shrink-0">
                                       <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
                                       <input
                                         type="text"
@@ -6610,7 +6610,7 @@ export default function SweetieWorldApp() {
                               ? 'bg-[#faf5ff] border-[#c084fc] shadow-[0_4px_0_#e9d5ff,0_6px_14px_rgba(124,58,237,0.12)]'
                               : 'bg-white border-[#cbd5e1] shadow-[0_4px_0_#cbd5e1]'
                           }`}>
-                             <span className="font-bold text-sm text-[#0f2942] tracking-wide text-center leading-tight">{ep.epLabel}</span>
+                             <span className="font-bold text-sm text-[#0f2942] tracking-wide text-center leading-tight break-words w-full">{ep.epLabel}</span>
                              <div className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold leading-snug text-center transition-all duration-150 ${
                                showAsAvailable
                                  ? 'a5d-btn a5d-blue'
@@ -6625,7 +6625,17 @@ export default function SweetieWorldApp() {
                                 {showAsAvailable ? t.watchBtn : isVipUnlocked ? (lang === 'en' ? 'Watch VIP' : 'VIP ကြည့်ရန်') : (isVipOnly ? (!isLongSeries && epCost > 0 ? `${vipDisplayText} (${epCost} PTS)` : vipDisplayText) : (isLongSeries && Boolean(selectedShow.vipTelegramLink?.trim()) ? t.waitVipBtn : t.waitBtn))}
                              </div>
                           </button>
-                          {!isReleased && ep.releaseDate && !isVipOnly && <span className="text-[11px] text-[#486581] font-semibold text-center leading-tight px-1">{ep.releaseDate}</span>}
+                          {!isReleased && ep.releaseDate && !isVipOnly && (
+                            <div className="w-full rounded-xl bg-[#fffbeb] border border-[#f59e0b] px-2 py-1.5 text-center shadow-[0_2px_0_#fde68a]">
+                              <div className="flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-bold text-[#92400e] leading-tight">
+                                <Clock className="w-3 h-3 shrink-0 text-[#d97706]" />
+                                <span>{lang === 'en' ? 'Release Schedule' : 'ယခုအပိုင်းပြသမည့်အချိန်'}</span>
+                              </div>
+                              <div className="text-[11.5px] sm:text-xs font-extrabold text-[#b45309] leading-snug mt-0.5 tracking-tight">
+                                {ep.releaseDate}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )
                    })}
