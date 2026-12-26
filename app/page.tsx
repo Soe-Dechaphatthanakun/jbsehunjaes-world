@@ -5584,162 +5584,301 @@ export default function SweetieWorldApp() {
                         )}
 
                         {newVideo.episodes && (
-                          <div className="space-y-3">
+                          <div className="space-y-3.5">
                             {newVideo.episodes.length > 0 && (
-                              <h4 className="text-sm font-bold text-[#0f3d56]">Episode Links / Schedule Data ({newVideo.episodes.length})</h4>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                                <h4 className="text-sm font-bold text-[#0f3d56] flex items-center gap-2">
+                                  <span>Episode Links / Schedule Data</span>
+                                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#e0f2fe] text-[#0369a1] border border-[#7dd3fc] font-bold">
+                                    {newVideo.episodes.length}
+                                  </span>
+                                </h4>
+                                <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#047857] border border-[#86efac]">
+                                    ✓ {newVideo.episodes.filter(e => e.links && e.links.length > 0).length} {lang === 'en' ? 'Linked' : 'Link ပါ'}
+                                  </span>
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#fffbeb] text-[#b45309] border border-[#fde68a]">
+                                    ⏳ {newVideo.episodes.filter(e => !e.links || e.links.length === 0).length} {lang === 'en' ? 'Scheduled' : 'စောင့်ဆိုင်း'}
+                                  </span>
+                                </div>
+                              </div>
                             )}
-                            {newVideo.episodes.map((ep, idx) => (
-                              <div key={idx} className="flex flex-col gap-3 w-full bg-[#f4f8fc] p-4 rounded-xl border border-[#c5d6e8]">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                  <input type="text" placeholder="EP 1 / အပိုင်းအမည်..." value={ep.epLabel || ''} onChange={e => {
-                                    const eps = [...newVideo.episodes!]; eps[idx].epLabel = e.target.value; setNewVideo({...newVideo, episodes: eps});
-                                  }} className="bg-[#e0ecff] text-[#1e40af] text-xs font-bold px-3 py-2 rounded-lg flex-1 min-w-[220px] text-left outline-none border border-[#93c5fd] focus:border-[#0284c7]" />
 
-                                  <span className="text-[#486581] text-xs font-semibold shrink-0">Schedule:</span>
-                                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                    <div className="relative w-[150px] shrink-0">
-                                      <Calendar className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
-                                      <input
-                                        type="date"
-                                        value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[0] : (ep.releaseDateRaw || '').split('T')[0]}
-                                        onChange={e => {
-                                          const eps = [...newVideo.episodes!];
-                                          const newDate = e.target.value;
-                                          const oldRaw = eps[idx].releaseDateRaw || '';
-                                          const currentTime = oldRaw.includes('|||') ? oldRaw.split('|||')[1] : '';
-                                          eps[idx].releaseDateRaw = `${newDate}|||${currentTime}`;
+                            {newVideo.episodes.map((ep, idx) => {
+                              const hasLinks = Boolean(ep.links && ep.links.length > 0);
+                              const isVip = Boolean(ep.isVipOnly);
+                              const autoTag = editingShowId ? `#${editingShowId}-ep${idx + 1}` : '';
+                              const cardAccent = isVip
+                                ? 'border-l-[#7c3aed] border-[#d8b4fe]'
+                                : hasLinks
+                                ? 'border-l-[#10b981] border-[#b7c9dc]'
+                                : 'border-l-[#0284c7] border-[#b7c9dc]';
 
-                                          const d = new Date(newDate);
-                                          const fd = !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : newDate;
-                                          eps[idx].releaseDate = currentTime ? `${fd} ${currentTime}` : fd;
-                                          setNewVideo({...newVideo, episodes: eps});
-                                        }}
-                                        className="admin-5d-input pl-8 pr-2 py-2 text-xs w-full"
-                                      />
+                              return (
+                                <div key={idx} className={`w-full bg-white rounded-2xl border border-l-4 overflow-hidden shadow-[0_3px_0_#d5e1ee,0_5px_14px_rgba(15,23,42,0.05)] ${cardAccent}`}>
+                                  {/* Row 1: Clean Card Top Bar (Badge + Auto-Link Tag + VIP Toggle + Add Link) */}
+                                  <div className="bg-gradient-to-r from-[#f1f6fb] to-[#f8fbfe] border-b border-[#dce6f0] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                      <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold tracking-wide shadow-xs ${
+                                        isVip
+                                          ? 'bg-[#7c3aed] text-white'
+                                          : hasLinks
+                                          ? 'bg-[#059669] text-white'
+                                          : 'bg-[#0284c7] text-white'
+                                      }`}>
+                                        #{idx + 1}
+                                      </span>
+
+                                      {hasLinks ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#047857] border border-[#86efac]">
+                                          <CheckCircle className="w-3 h-3" /> {ep.links.length} {ep.links.length > 1 ? 'Links' : 'Link'}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#fffbeb] text-[#b45309] border border-[#fde68a]">
+                                          <Clock className="w-3 h-3" /> {ep.releaseDate || (lang === 'en' ? 'No Link' : 'Link မထည့်ရသေး')}
+                                        </span>
+                                      )}
+
+                                      {/* Compact Inline Auto-Link Tag with 1-Click Copy */}
+                                      <div className="inline-flex items-center gap-1.5 bg-white border border-[#bae6fd] rounded-lg px-2.5 py-1 max-w-full">
+                                        <span className="text-[10.5px] text-[#486581] font-semibold shrink-0">TG Tag:</span>
+                                        {editingShowId ? (
+                                          <>
+                                            <code className="text-[11px] text-[#0369a1] font-mono select-all truncate">
+                                              {autoTag}
+                                            </code>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleCopy(autoTag)}
+                                              className="text-[#0284c7] hover:text-[#0369a1] p-0.5 rounded transition cursor-pointer shrink-0"
+                                              title="Copy Auto-Link Tag"
+                                            >
+                                              <Copy className="w-3.5 h-3.5" />
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <span className="text-[11px] text-[#b45309] italic font-semibold">
+                                            {lang === 'en' ? 'Save movie first' : 'အရင် Save ပါ'}
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
-                                    <div className="relative w-[118px] shrink-0">
-                                      <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
-                                      <input
-                                        type="text"
-                                        placeholder="e.g. 2:00 AM"
-                                        value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[1] : ''}
-                                        onChange={e => {
-                                          const eps = [...newVideo.episodes!];
-                                          const oldRaw = eps[idx].releaseDateRaw || '';
-                                          const currentDate = oldRaw.includes('|||') ? oldRaw.split('|||')[0] : oldRaw.split('T')[0];
-                                          const newTime = e.target.value;
-                                          eps[idx].releaseDateRaw = `${currentDate}|||${newTime}`;
 
-                                          const d = new Date(currentDate);
-                                          const fd = currentDate && !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : currentDate;
-                                          eps[idx].releaseDate = newTime ? `${fd} ${newTime}` : fd;
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                      <label className={`flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-lg border transition select-none ${
+                                        isVip
+                                          ? 'bg-[#ede9fe] border-[#8b5cf6] text-[#5b21b6]'
+                                          : 'bg-white border-[#cbd5e1] text-[#475569] hover:bg-[#f5f3ff]'
+                                      }`}>
+                                        <input
+                                          type="checkbox"
+                                          checked={isVip}
+                                          onChange={e => {
+                                            const eps = [...newVideo.episodes!];
+                                            eps[idx].isVipOnly = e.target.checked;
+                                            if (!e.target.checked) {
+                                              delete eps[idx].vipLabel;
+                                              delete eps[idx].vipPoints;
+                                            }
+                                            setNewVideo({...newVideo, episodes: eps});
+                                          }}
+                                          className="accent-[#7c3aed] w-3.5 h-3.5 cursor-pointer"
+                                        />
+                                        <Lock className="w-3 h-3" />
+                                        <span className="text-[11px] font-bold uppercase tracking-wide">VIP Only</span>
+                                      </label>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const eps = [...newVideo.episodes!];
+                                          if(!eps[idx].links) eps[idx].links = [];
+                                          eps[idx].links.push({platform: platforms.length > 0 ? platforms[0] : 'Other', url: ''});
                                           setNewVideo({...newVideo, episodes: eps});
                                         }}
-                                        className="admin-5d-input pl-8 pr-2 py-2 text-xs w-full"
-                                      />
+                                        className="a5d-btn a5d-green text-[11px] px-3 py-1.5 uppercase"
+                                      >
+                                        <Plus className="w-3.5 h-3.5" /> Add Link
+                                      </button>
                                     </div>
                                   </div>
 
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <label className="flex items-center gap-1.5 cursor-pointer bg-[#f5f3ff] border border-[#c4b5fd] px-3 py-1.5 rounded-lg">
-                                       <input type="checkbox" checked={ep.isVipOnly || false} onChange={e => {
-                                           const eps = [...newVideo.episodes!];
-                                           eps[idx].isVipOnly = e.target.checked;
-                                           if (!e.target.checked) {
-                                             delete eps[idx].vipLabel;
-                                             delete eps[idx].vipPoints;
-                                           }
-                                           setNewVideo({...newVideo, episodes: eps});
-                                       }} className="accent-[#7c3aed] w-3.5 h-3.5 cursor-pointer" />
-                                       <span className="text-[#5b21b6] text-[11px] font-bold uppercase">VIP Only</span>
-                                    </label>
-                                    {ep.isVipOnly && (
-                                      <>
+                                  {/* Row 2: Clean Structured Form Grid (EP Name + Date + Time) */}
+                                  <div className="p-4 space-y-3.5">
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                                      <div className="md:col-span-6">
+                                        <label className="block text-[11px] font-bold text-[#334e68] mb-1">
+                                          {lang === 'en' ? 'Episode Name / Label' : 'အပိုင်းအမည် (EP Name / Label)'}
+                                        </label>
                                         <input
                                           type="text"
-                                          placeholder="VIP Only (စာသားပြောင်းရန်...)"
-                                          value={ep.vipLabel || ''}
+                                          placeholder="EP 1 / အပိုင်းအမည်..."
+                                          value={ep.epLabel || ''}
                                           onChange={e => {
                                             const eps = [...newVideo.episodes!];
-                                            const val = e.target.value;
-                                            if (val) eps[idx].vipLabel = val;
-                                            else delete eps[idx].vipLabel;
+                                            eps[idx].epLabel = e.target.value;
                                             setNewVideo({...newVideo, episodes: eps});
                                           }}
-                                          className={`px-2.5 py-1.5 rounded-lg text-xs w-44 outline-none border ${
-                                            ep.vipLabel && ep.vipLabel.trim() !== '' && ep.vipLabel.trim().toLowerCase() !== 'vip only'
-                                              ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
-                                              : 'bg-white border-[#c4b5fd] text-[#132236]'
-                                          }`}
+                                          className="admin-5d-input w-full px-3.5 py-2 text-sm text-[#0f2942] bg-[#f8fbfe] focus:bg-white"
                                         />
-                                        <input
-                                          type="number"
-                                          min="0"
-                                          placeholder={`PTS (${newVideo.pointsPerEp ?? 20})`}
-                                          value={ep.vipPoints ?? ''}
-                                          onChange={e => {
-                                            const eps = [...newVideo.episodes!];
-                                            const val = e.target.value;
-                                            if (val === '') delete eps[idx].vipPoints;
-                                            else eps[idx].vipPoints = Math.max(0, Number(val));
-                                            setNewVideo({...newVideo, episodes: eps});
-                                          }}
-                                          className={`px-2.5 py-1.5 rounded-lg text-xs w-28 outline-none border ${
-                                            ep.vipPoints !== undefined
-                                              ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
-                                              : 'bg-white border-[#97afc8] text-[#132236]'
-                                          }`}
-                                        />
-                                      </>
+                                      </div>
+
+                                      <div className="md:col-span-3">
+                                        <label className="block text-[11px] font-bold text-[#334e68] mb-1">
+                                          {lang === 'en' ? 'Release Date' : 'ပြသမည့်ရက်စွဲ (Date)'}
+                                        </label>
+                                        <div className="relative">
+                                          <Calendar className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
+                                          <input
+                                            type="date"
+                                            value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[0] : (ep.releaseDateRaw || '').split('T')[0]}
+                                            onChange={e => {
+                                              const eps = [...newVideo.episodes!];
+                                              const newDate = e.target.value;
+                                              const oldRaw = eps[idx].releaseDateRaw || '';
+                                              const currentTime = oldRaw.includes('|||') ? oldRaw.split('|||')[1] : '';
+                                              eps[idx].releaseDateRaw = `${newDate}|||${currentTime}`;
+
+                                              const d = new Date(newDate);
+                                              const fd = !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : newDate;
+                                              eps[idx].releaseDate = currentTime ? `${fd} ${currentTime}` : fd;
+                                              setNewVideo({...newVideo, episodes: eps});
+                                            }}
+                                            className="admin-5d-input pl-8 pr-2.5 py-2 text-xs w-full"
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <div className="md:col-span-3">
+                                        <label className="block text-[11px] font-bold text-[#334e68] mb-1">
+                                          {lang === 'en' ? 'Release Time' : 'ပြသမည့်အချိန် (Time)'}
+                                        </label>
+                                        <div className="relative">
+                                          <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#486581] pointer-events-none" />
+                                          <input
+                                            type="text"
+                                            placeholder="e.g. 2:00 AM"
+                                            value={(ep.releaseDateRaw || '').includes('|||') ? ep.releaseDateRaw!.split('|||')[1] : ''}
+                                            onChange={e => {
+                                              const eps = [...newVideo.episodes!];
+                                              const oldRaw = eps[idx].releaseDateRaw || '';
+                                              const currentDate = oldRaw.includes('|||') ? oldRaw.split('|||')[0] : oldRaw.split('T')[0];
+                                              const newTime = e.target.value;
+                                              eps[idx].releaseDateRaw = `${currentDate}|||${newTime}`;
+
+                                              const d = new Date(currentDate);
+                                              const fd = currentDate && !isNaN(d.getTime()) ? `${d.getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]} ${d.getFullYear()}` : currentDate;
+                                              eps[idx].releaseDate = newTime ? `${fd} ${newTime}` : fd;
+                                              setNewVideo({...newVideo, episodes: eps});
+                                            }}
+                                            className="admin-5d-input pl-8 pr-2.5 py-2 text-xs w-full"
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {/* Row 3: VIP Custom Settings (Only shown when VIP Only is checked) */}
+                                    {isVip && (
+                                      <div className="bg-[#faf5ff] border border-[#d8b4fe] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                                        <div className="sm:col-span-8">
+                                          <label className="block text-[11px] font-bold text-[#5b21b6] mb-1">
+                                            {lang === 'en' ? 'Custom VIP Button Text (Optional)' : 'VIP ခလုတ်စာသား ပြောင်းရန် (Optional)'}
+                                          </label>
+                                          <input
+                                            type="text"
+                                            placeholder="VIP Only (စာသားပြောင်းရန်...)"
+                                            value={ep.vipLabel || ''}
+                                            onChange={e => {
+                                              const eps = [...newVideo.episodes!];
+                                              const val = e.target.value;
+                                              if (val) eps[idx].vipLabel = val;
+                                              else delete eps[idx].vipLabel;
+                                              setNewVideo({...newVideo, episodes: eps});
+                                            }}
+                                            className={`w-full px-3 py-2 rounded-lg text-xs outline-none border ${
+                                              ep.vipLabel && ep.vipLabel.trim() !== '' && ep.vipLabel.trim().toLowerCase() !== 'vip only'
+                                                ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
+                                                : 'bg-white border-[#c4b5fd] text-[#132236]'
+                                            }`}
+                                          />
+                                        </div>
+                                        <div className="sm:col-span-4">
+                                          <label className="block text-[11px] font-bold text-[#5b21b6] mb-1">
+                                            {lang === 'en' ? 'Custom VIP Points' : 'အပိုင်းအတွက် Point'}
+                                          </label>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            placeholder={`PTS (${newVideo.pointsPerEp ?? 20})`}
+                                            value={ep.vipPoints ?? ''}
+                                            onChange={e => {
+                                              const eps = [...newVideo.episodes!];
+                                              const val = e.target.value;
+                                              if (val === '') delete eps[idx].vipPoints;
+                                              else eps[idx].vipPoints = Math.max(0, Number(val));
+                                              setNewVideo({...newVideo, episodes: eps});
+                                            }}
+                                            className={`w-full px-3 py-2 rounded-lg text-xs outline-none border ${
+                                              ep.vipPoints !== undefined
+                                                ? 'bg-[#ecfdf5] border-[#34d399] text-[#065f46]'
+                                                : 'bg-white border-[#c4b5fd] text-[#132236]'
+                                            }`}
+                                          />
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {/* Row 4: Clean Watch Links Section */}
+                                    {hasLinks && (
+                                      <div className="bg-[#f4f8fc] border border-[#dce6f0] rounded-xl p-3 space-y-2">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#334e68]">
+                                          <Link2 className="w-3.5 h-3.5 text-[#0284c7]" />
+                                          <span>{lang === 'en' ? 'Watch Links' : 'ကြည့်ရှုရန် Link များ'}</span>
+                                        </div>
+                                        {ep.links.map((lnk, lIdx) => (
+                                          <div key={lIdx} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                                            <select
+                                              value={lnk.platform || ''}
+                                              onChange={e => {
+                                                const eps = [...newVideo.episodes!];
+                                                eps[idx].links[lIdx].platform = e.target.value;
+                                                setNewVideo({...newVideo, episodes: eps});
+                                              }}
+                                              className="admin-5d-input text-xs px-2.5 py-2 sm:w-32 shrink-0"
+                                            >
+                                              {platforms.map(p => <option key={p} value={p}>{p}</option>)}
+                                            </select>
+                                            <input
+                                              type="text"
+                                              placeholder="https://t.me/..."
+                                              value={lnk.url || ''}
+                                              onChange={e => {
+                                                const eps = [...newVideo.episodes!];
+                                                eps[idx].links[lIdx].url = e.target.value;
+                                                setNewVideo({...newVideo, episodes: eps});
+                                              }}
+                                              className="admin-5d-input px-3 py-2 text-xs font-mono flex-1"
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const eps = [...newVideo.episodes!];
+                                                eps[idx].links.splice(lIdx, 1);
+                                                setNewVideo({...newVideo, episodes: eps});
+                                              }}
+                                              className="a5d-btn a5d-red p-2 shrink-0"
+                                              title="Delete Link"
+                                            >
+                                              <Trash2 className="w-4 h-4" />
+                                            </button>
+                                          </div>
+                                        ))}
+                                      </div>
                                     )}
                                   </div>
-
-                                  <button type="button" onClick={() => {
-                                    const eps = [...newVideo.episodes!];
-                                    if(!eps[idx].links) eps[idx].links = [];
-                                    eps[idx].links.push({platform: platforms.length > 0 ? platforms[0] : 'Other', url: ''});
-                                    setNewVideo({...newVideo, episodes: eps});
-                                  }} className="a5d-btn a5d-green text-[11px] px-3 py-1.5 uppercase"><Plus className="w-3.5 h-3.5"/> Add Link</button>
                                 </div>
-
-                                <div className="w-full flex flex-wrap items-center gap-2 bg-[#eef7ff] border border-[#bae6fd] px-3 py-2 rounded-lg">
-                                  <span className="text-[11px] text-[#334e68] font-semibold uppercase">Auto-Link Tag (Telegram တွင်ထည့်ရန်):</span>
-                                  {editingShowId ? (
-                                    <code className="text-[11.5px] text-[#0369a1] bg-white px-2.5 py-0.5 rounded font-mono select-all border border-[#7dd3fc]">
-                                      #{editingShowId}-ep{idx + 1}
-                                    </code>
-                                  ) : (
-                                    <span className="text-[11px] text-[#b45309] italic font-semibold">Save Movie First to get Tag!</span>
-                                  )}
-                                </div>
-
-                                {ep.links && ep.links.length > 0 && (
-                                  <div className="space-y-2 pl-4 border-l-2 border-[#93c5fd] mt-1">
-                                    {ep.links.map((lnk, lIdx) => (
-                                      <div key={lIdx} className="flex gap-2 items-center">
-                                         <select value={lnk.platform || ''} onChange={e => {
-                                           const eps = [...newVideo.episodes!];
-                                           eps[idx].links[lIdx].platform = e.target.value;
-                                           setNewVideo({...newVideo, episodes: eps});
-                                         }} className="admin-5d-input text-xs p-2 w-28 sm:w-32">
-                                            {platforms.map(p => <option key={p} value={p}>{p}</option>)}
-                                         </select>
-                                         <input type="text" placeholder="URL..." value={lnk.url || ''} onChange={e => {
-                                           const eps = [...newVideo.episodes!];
-                                           eps[idx].links[lIdx].url = e.target.value;
-                                           setNewVideo({...newVideo, episodes: eps});
-                                         }} className="admin-5d-input p-2 text-xs flex-1" />
-                                         <button type="button" onClick={() => {
-                                           const eps = [...newVideo.episodes!];
-                                           eps[idx].links.splice(lIdx, 1);
-                                           setNewVideo({...newVideo, episodes: eps});
-                                         }} className="a5d-btn a5d-red p-1.5"><Trash2 className="w-4 h-4"/></button>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
 
