@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    const BOT_TOKEN = "8962875521:AAE3A3aEx652OFr0G97GWTAAImb19Eyb9-Y"; // ⚠️ အစ်ကို့ Bot Token အစစ်ပြန်ထည့်ပါ
+    const BOT_TOKEN = "8962875521:AAEjDxFZ0d7RZO7CQqHVgrS_X0KvSXbWBo8"; // ⚠️ အစ်ကို့ Bot Token အစစ်ပြန်ထည့်ပါ
     const ADMIN_GROUP_ID = "-1003824552410"; // ⚠️ အစ်ကို့ Admin Group ID အစစ်ပြန်ထည့်ပါ
     const GAS_AUTO_DELETE_URL = "https://script.google.com/macros/s/AKfycbyTFutAK6IMVlVdQq4zQ04kCv6S6C7wczp-raia9JO1SUn8dO86hNRTAyFepQcFQngB-w/exec"; // ⚠️ အပိုင်း (၁) မှ ရသော Web App URL ထည့်ပါ
     const AUTO_DELETE_SECRET = "my-secret-delete-2026"; // ⚠️ Apps Script မှ SECRET_KEY နှင့် တူညီရမည်
