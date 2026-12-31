@@ -821,6 +821,176 @@ export default function SweetieWorldApp() {
     } catch {}
   };
 
+  // 🌟 Website မှ ဇာတ်ကား Poster + ခေါင်းစဉ်/Description + Website Link ကို 5-in-1 Quick Poster ဆီ တန်းပို့ခြင်း (0 Extra Writes)
+  const handleSendShowToQuickPoster = async (showObj: VideoCardData, preOpenedWin?: Window | null) => {
+    try {
+      if (!showObj || !showObj.id) return;
+      if (!LONG_SERIES_LOG_URL || LONG_SERIES_LOG_URL.includes('YOUR_NEW_DEPLOY_ID')) {
+        showToast(lang === 'en' ? '5-in-1 Web App URL is not configured.' : '5-in-1 Web App URL မချိတ်ရသေးပါ။');
+        return;
+      }
+
+      // Popup Blocker မတားစေရန် ခလုတ်နှိပ်ချိန်ချက်ချင်း Tab ဖွင့်ထားမည်
+      const quickWin = preOpenedWin || window.open('about:blank', '_blank');
+      if (quickWin) {
+        try {
+          quickWin.document.title = 'Opening 5-in-1 Quick Poster...';
+          quickWin.document.body.innerHTML =
+            '<div style="font-family:sans-serif;padding:40px;text-align:center;color:#0f2942;"><h3>📢 5-in-1 Quick Poster ဆီ ပို့နေပါသည်...</h3><p>ခဏစောင့်ပေးပါ...</p></div>';
+        } catch {}
+      }
+
+      // Lite Card ဖြစ်ပြီး Description မပါသေးမှသာ Cache (သို့) 1 Read ဖြင့် ယူမည် (Full Show ဆိုလျှင် 0 Reads!)
+      let targetShow = showObj;
+      if (showObj.isLite && !showObj.description) {
+        const cached = showDetailCacheRef.current[showObj.id];
+        if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
+          targetShow = cached.show;
+        } else {
+          try {
+            const snap = await getDoc(doc(db, "Shows", showObj.id));
+            if (snap.exists()) {
+              targetShow = snap.data() as VideoCardData;
+              showDetailCacheRef.current[showObj.id] = { show: targetShow, timestamp: Date.now() };
+              setShows(prev => prev.map(x => (x.id === targetShow.id ? targetShow : x)));
+            }
+          } catch {}
+        }
+      }
+
+      const originBase = (typeof window !== 'undefined' && window.location)
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://jbsehunjae.com/';
+      const cleanBase = originBase.endsWith('/') ? originBase : `${originBase}/`;
+      const websiteUrl = `${cleanBase}?show=${targetShow.id}`;
+
+      const mmTitle = (targetShow.title_mm || '').trim();
+      const enTitle = (targetShow.title_en || '').trim();
+      const titleLine = (mmTitle && enTitle && mmTitle !== enTitle)
+        ? `${mmTitle} (${enTitle})`
+        : (mmTitle || enTitle);
+      const descText = (targetShow.description || '').trim();
+      const captionText = [titleLine, descText].filter(Boolean).join('\n\n');
+      const posterUrl = (targetShow.image || '').trim();
+      const draftId = `qd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      await fetch(LONG_SERIES_LOG_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          secret: LONG_SERIES_LOG_SECRET,
+          action: 'save_quick_draft',
+          draft_id: draftId,
+          mediaType: posterUrl ? 'photo' : 'text',
+          fileId: posterUrl,
+          caption: captionText,
+          watchUrl: websiteUrl,
+          watchLabel: '🎬 အစအဆုံး ကြည့်ရန်',
+          showId: targetShow.id
+        })
+      });
+
+      const qpLang = lang === 'mm' ? 'my' : 'en';
+      const extraFileParam = (posterUrl && posterUrl.length < 300) ? `&fileId=${encodeURIComponent(posterUrl)}` : '';
+      const targetUrl = `${LONG_SERIES_LOG_URL}?page=quick&lang=${qpLang}&draftId=${encodeURIComponent(draftId)}&watchUrl=${encodeURIComponent(websiteUrl)}${extraFileParam}&mediaType=${posterUrl ? 'photo' : 'text'}`;
+      if (quickWin && !quickWin.closed) {
+        quickWin.location.href = targetUrl;
+      } else {
+        window.open(targetUrl, '_blank');
+      }
+      showToast(lang === 'en' ? 'Sent to 5-in-1 Quick Poster ✓' : '5-in-1 Quick Poster ဆီ ပို့ဖွင့်ပြီးပါပြီ ✓');
+    } catch (err) {
+      console.error('Send to Quick Poster error:', err);
+      showToast(lang === 'en' ? 'Failed to open Quick Poster.' : 'Quick Poster ဆီ ပို့ရာတွင် အမှားအယွင်းရှိနေပါသည်။');
+    }
+  };
+
+  // Upload / Edit Form Save Helper (Save Only သို့မဟုတ် Save + Send to Quick Poster)
+  const handleSaveUploadContent = async (sendToQuickAfterSave = false) => {
+    if (!newVideo.title_en && !newVideo.title_mm) {
+      showToast(lang === 'en' ? 'Please enter a title first.' : 'ခေါင်းစဉ် အရင်ထည့်ပေးပါ။');
+      return;
+    }
+
+    const quickWin = sendToQuickAfterSave ? window.open('about:blank', '_blank') : null;
+    if (quickWin) {
+      try {
+        quickWin.document.title = 'Saving & Opening 5-in-1 Quick Poster...';
+        quickWin.document.body.innerHTML =
+          '<div style="font-family:sans-serif;padding:40px;text-align:center;color:#0f2942;"><h3>💾 Website တွင် သိမ်းပြီး 5-in-1 Quick Poster ဆီ ပို့နေပါသည်...</h3><p>ခဏစောင့်ပေးပါ...</p></div>';
+      } catch {}
+    }
+
+    const generateKeywords = (str1: string, str2: string) => {
+      const result = new Set<string>();
+      const addSubstrings = (s: string) => {
+        const clean = s.toLowerCase().replace(/\s+/g, '');
+        if (!clean) return;
+        result.add(clean);
+        const truncated = clean.substring(0, 35);
+        for (let i = 0; i < truncated.length; i++) {
+          const maxLen = Math.min(truncated.length, i + 15);
+          for (let j = i + 1; j <= maxLen; j++) {
+            result.add(truncated.substring(i, j));
+          }
+        }
+      };
+      if (str1) addSubstrings(str1);
+      if (str2) addSubstrings(str2);
+      return Array.from(result);
+    };
+
+    const itemToSave = {
+      id: editingShowId || `vid-${Date.now()}`,
+      title_en: newVideo.title_en || '', title_mm: newVideo.title_mm || '',
+      image: newVideo.image || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=700',
+      category: newVideo.category || categories[0], description: newVideo.description || '',
+      totalEpisodes: newVideo.totalEpisodes ?? 0, episodes: newVideo.episodes || [],
+      vipTelegramLink: (newVideo.seriesType === 'mini') ? '' : (newVideo.vipTelegramLink || ''),
+      seriesType: newVideo.seriesType || 'long', pointsPerEp: newVideo.pointsPerEp ?? 20,
+      updatedAt: new Date().toISOString(),
+      searchKeywords: generateKeywords(newVideo.title_en || '', newVideo.title_mm || '')
+    };
+
+    isSyncing.current = true;
+
+    try {
+      await setDoc(doc(db, "Shows", itemToSave.id), itemToSave);
+      syncShowEpisodeLinksToGas(itemToSave as VideoCardData);
+      categoryCacheRef.current = {};
+      showDetailCacheRef.current = {};
+      await refreshLatestShowsDoc();
+
+      if (editingShowId) {
+        const updatedShows = [itemToSave, ...shows.filter(s => s.id !== editingShowId)];
+        setShows(updatedShows);
+        setEditingShowId(null);
+      } else {
+        const updatedShows = [itemToSave, ...shows];
+        setShows(updatedShows);
+      }
+
+      showToast(t.msgUploaded);
+      setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20});
+      setUploadWizardStep(1);
+      setUploadShowAll(false);
+      setAdminActiveTab('uploaded_content');
+      window.scrollTo({top:0, behavior: 'smooth'});
+
+      if (sendToQuickAfterSave) {
+        await handleSendShowToQuickPoster(itemToSave as VideoCardData, quickWin);
+      }
+    } catch (error) {
+      console.error("Error uploading content: ", error);
+      if (quickWin && !quickWin.closed) {
+        try { quickWin.close(); } catch {}
+      }
+    } finally {
+      isSyncing.current = false;
+    }
+  };
+
   // Admin မှ ရှိပြီးသား ဇာတ်ကားဟောင်းများအားလုံးကို 5-in-1 Web App ဆီ တစ်ကြိမ်တည်း Sync ပို့ရန် (Manual 1-Click)
   const handleSyncAllShowsTo5in1 = () => {
     if (isSyncingAllLinks) return;
@@ -5883,75 +6053,11 @@ export default function SweetieWorldApp() {
                         )}
 
                         <div className="flex flex-wrap gap-3 pt-4 border-t border-[#dce6f0]">
-                          <button type="button" onClick={async () => {
-                            if(!newVideo.title_en && !newVideo.title_mm) {
-                              showToast(lang === 'en' ? 'Please enter a title first.' : 'ခေါင်းစဉ် အရင်ထည့်ပေးပါ။');
-                              return;
-                            }
-
-                            const generateKeywords = (str1: string, str2: string) => {
-                                const result = new Set<string>();
-                                const addSubstrings = (s: string) => {
-                                    const clean = s.toLowerCase().replace(/\s+/g, '');
-                                    if (!clean) return;
-                                    result.add(clean);
-                                    const truncated = clean.substring(0, 35);
-                                    for (let i = 0; i < truncated.length; i++) {
-                                        const maxLen = Math.min(truncated.length, i + 15);
-                                        for (let j = i + 1; j <= maxLen; j++) {
-                                            result.add(truncated.substring(i, j));
-                                        }
-                                    }
-                                };
-                                if (str1) addSubstrings(str1);
-                                if (str2) addSubstrings(str2);
-                                return Array.from(result);
-                            };
-
-                            const itemToSave = {
-                              id: editingShowId || `vid-${Date.now()}`,
-                              title_en: newVideo.title_en || '', title_mm: newVideo.title_mm || '',
-                              image: newVideo.image || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=700',
-                              category: newVideo.category || categories[0], description: newVideo.description || '',
-                              totalEpisodes: newVideo.totalEpisodes ?? 0, episodes: newVideo.episodes || [],
-                              vipTelegramLink: (newVideo.seriesType === 'mini') ? '' : (newVideo.vipTelegramLink || ''),
-                              seriesType: newVideo.seriesType || 'long', pointsPerEp: newVideo.pointsPerEp ?? 20,
-                              updatedAt: new Date().toISOString(),
-                              searchKeywords: generateKeywords(newVideo.title_en || '', newVideo.title_mm || '')
-                            };
-
-                            isSyncing.current = true;
-
-                            try {
-                              await setDoc(doc(db, "Shows", itemToSave.id), itemToSave);
-                              syncShowEpisodeLinksToGas(itemToSave as VideoCardData);
-                              categoryCacheRef.current = {};
-                              showDetailCacheRef.current = {};
-                              await refreshLatestShowsDoc();
-
-                              if (editingShowId) {
-                                const updatedShows = [itemToSave, ...shows.filter(s => s.id !== editingShowId)];
-                                setShows(updatedShows);
-                                setEditingShowId(null);
-                              } else {
-                                const updatedShows = [itemToSave, ...shows];
-                                setShows(updatedShows);
-                              }
-
-                              showToast(t.msgUploaded);
-                              setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20});
-                              setUploadWizardStep(1);
-                              setUploadShowAll(false);
-                              setAdminActiveTab('uploaded_content');
-                              window.scrollTo({top:0, behavior: 'smooth'});
-
-                            } catch (error) {
-                              console.error("Error uploading content: ", error);
-                            } finally {
-                              isSyncing.current = false;
-                            }
-                          }} className="a5d-btn a5d-teal flex-1 py-3 text-sm">
+                          <button type="button" onClick={() => handleSaveUploadContent(false)} className="a5d-btn a5d-teal flex-1 py-3 text-sm">
                             💾 {editingShowId ? t.updateBtn : t.saveBtn}
+                          </button>
+                          <button type="button" onClick={() => handleSaveUploadContent(true)} className="a5d-btn a5d-amber flex-1 py-3 text-sm" title={lang === 'en' ? 'Save content & open 5-in-1 Quick Poster pre-filled' : 'သိမ်းဆည်းပြီး 5-in-1 Quick Poster ဆီ တန်းပို့မည်'}>
+                            <Send className="w-4 h-4"/> {editingShowId ? (lang === 'en' ? 'Update & Send to Quick' : 'ပြင်ဆင်ပြီး Quick ဆီပို့မည်') : (lang === 'en' ? 'Save & Send to Quick' : 'သိမ်းပြီး Quick ဆီပို့မည်')}
                           </button>
                           {editingShowId && (
                             <button type="button" onClick={() => {setEditingShowId(null); setNewVideo({episodes:[], title_en: '', title_mm: '', vipTelegramLink: '', pointsPerEp: 20}); setUploadWizardStep(1); setUploadShowAll(false);}} className="a5d-btn a5d-slate px-6 py-3 text-sm">
@@ -6057,17 +6163,22 @@ export default function SweetieWorldApp() {
                                   {data.shows.map((s, i) => (
                                      <div key={i} className="bg-white px-4 py-2.5 rounded-lg border border-[#d5e1ee] flex justify-between items-center gap-3 hover:border-[#7dd3fc] transition">
                                         <span className="text-sm font-medium text-[#1e293b]">{s.title_mm || s.title_en || s.id}</span>
-                                        <button onClick={() => {
-                                           setAdminActiveTab('upload');
-                                           setUploadWizardStep(1);
-                                           setUploadShowAll(true);
-                                           setEditingShowId(s.id);
-                                           setNewVideo(s);
-                                           setEpCount(s.totalEpisodes || 0);
-                                           window.scrollTo({top:0, behavior: 'smooth'});
-                                        }} className="a5d-btn a5d-blue px-3 py-1.5 text-xs shrink-0">
-                                           <Edit className="w-3.5 h-3.5"/> Edit
-                                        </button>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          <button type="button" onClick={() => handleSendShowToQuickPoster(s)} className="a5d-btn a5d-amber px-3 py-1.5 text-xs shrink-0" title={lang === 'en' ? 'Send to 5-in-1 Quick Poster' : '5-in-1 Quick Poster ဆီ ပို့မည်'}>
+                                             <Send className="w-3.5 h-3.5"/> Quick
+                                          </button>
+                                          <button onClick={() => {
+                                             setAdminActiveTab('upload');
+                                             setUploadWizardStep(1);
+                                             setUploadShowAll(true);
+                                             setEditingShowId(s.id);
+                                             setNewVideo(s);
+                                             setEpCount(s.totalEpisodes || 0);
+                                             window.scrollTo({top:0, behavior: 'smooth'});
+                                          }} className="a5d-btn a5d-blue px-3 py-1.5 text-xs shrink-0">
+                                             <Edit className="w-3.5 h-3.5"/> Edit
+                                          </button>
+                                        </div>
                                      </div>
                                   ))}
                                </div>
@@ -6266,6 +6377,9 @@ export default function SweetieWorldApp() {
                          <div className="px-4 pb-4 pt-2.5 border-t border-[#e5edf5] bg-[#f8fbfe] flex gap-2">
                            <button onClick={() => handleEditShow(s)} className="a5d-btn a5d-blue flex-1 py-2 text-xs">
                              <Edit className="w-3.5 h-3.5"/> Edit
+                           </button>
+                           <button type="button" onClick={() => handleSendShowToQuickPoster(s)} className="a5d-btn a5d-amber flex-1 py-2 text-xs" title={lang === 'en' ? 'Send to 5-in-1 Quick Poster' : '5-in-1 Quick Poster ဆီ ပို့မည်'}>
+                             <Send className="w-3.5 h-3.5"/> Quick
                            </button>
                            <button onClick={() => setConfirmModal({
                              message: t.confirmDelDesc,
