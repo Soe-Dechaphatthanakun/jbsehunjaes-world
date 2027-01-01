@@ -44,7 +44,7 @@ const secondaryAuth = getAuth(secondaryApp);
 // ------------------------------------------------------------------
 interface EpLink { platform: string; url: string; }
 interface EpisodeData { epLabel: string; links: EpLink[]; releaseDateRaw?: string; releaseDate: string; isVipOnly?: boolean; vipLabel?: string; vipPoints?: number; }
-interface VideoCardData { id: string; title_en: string; title_mm: string; image: string; category: string; description: string; totalEpisodes: number; pointsPerEp: number; episodes: EpisodeData[]; vipTelegramLink?: string; seriesType?: 'long' | 'mini'; updatedAt?: string; searchKeywords?: string[]; isLite?: boolean; }
+interface VideoCardData { id: string; title_en: string; title_mm: string; image: string; category: string; description: string; description_en?: string; totalEpisodes: number; pointsPerEp: number; episodes: EpisodeData[]; vipTelegramLink?: string; seriesType?: 'long' | 'mini'; updatedAt?: string; searchKeywords?: string[]; isLite?: boolean; }
 
 // History tracking for usage and admin bonuses
 interface UserHistoryLog { id: string; type: 'usage' | 'admin_bonus' | 'buy_vip' | 'buy_ep'; title: string; amount: number; date: string; remainingBalance?: number; }
@@ -842,7 +842,7 @@ export default function SweetieWorldApp() {
 
       // Lite Card ဖြစ်ပြီး Description မပါသေးမှသာ Cache (သို့) 1 Read ဖြင့် ယူမည် (Full Show ဆိုလျှင် 0 Reads!)
       let targetShow = showObj;
-      if (showObj.isLite && !showObj.description) {
+      if (showObj.isLite && !showObj.description && !showObj.description_en) {
         const cached = showDetailCacheRef.current[showObj.id];
         if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
           targetShow = cached.show;
@@ -869,7 +869,7 @@ export default function SweetieWorldApp() {
       const titleLine = (mmTitle && enTitle && mmTitle !== enTitle)
         ? `${mmTitle} (${enTitle})`
         : (mmTitle || enTitle);
-      const descText = (targetShow.description || '').trim();
+      const descText = (targetShow.description || targetShow.description_en || '').trim();
       const captionText = [titleLine, descText].filter(Boolean).join('\n\n');
       const posterUrl = (targetShow.image || '').trim();
       const draftId = `qd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -941,11 +941,13 @@ export default function SweetieWorldApp() {
       return Array.from(result);
     };
 
-    const itemToSave = {
+    const cleanDescEn = (newVideo.description_en || '').trim();
+    const itemToSave: VideoCardData = {
       id: editingShowId || `vid-${Date.now()}`,
       title_en: newVideo.title_en || '', title_mm: newVideo.title_mm || '',
       image: newVideo.image || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=700',
       category: newVideo.category || categories[0], description: newVideo.description || '',
+      ...(cleanDescEn ? { description_en: cleanDescEn } : {}),
       totalEpisodes: newVideo.totalEpisodes ?? 0, episodes: newVideo.episodes || [],
       vipTelegramLink: (newVideo.seriesType === 'mini') ? '' : (newVideo.vipTelegramLink || ''),
       seriesType: newVideo.seriesType || 'long', pointsPerEp: newVideo.pointsPerEp ?? 20,
@@ -5411,7 +5413,7 @@ export default function SweetieWorldApp() {
                         { num: 3, label: lang === 'en' ? 'Category' : 'အမျိုးအစား', done: Boolean(newVideo.category || categories[0]) },
                         { num: 4, label: lang === 'en' ? 'Series Type' : 'Series ပုံစံ', done: Boolean(newVideo.seriesType || 'long') },
                         { num: 5, label: lang === 'en' ? 'Point Price' : 'Point ဈေး', done: newVideo.pointsPerEp !== undefined },
-                        { num: 6, label: lang === 'en' ? 'Description' : 'အညွှန်း', done: Boolean(newVideo.description?.trim()) },
+                        { num: 6, label: lang === 'en' ? 'Description' : 'အညွှန်း', done: Boolean(newVideo.description?.trim() || newVideo.description_en?.trim()) },
                         { num: 7, label: lang === 'en' ? 'Episodes' : 'အပိုင်းများ', done: Boolean(newVideo.episodes && newVideo.episodes.length > 0) },
                       ].map(step => {
                         const isActive = uploadWizardStep === step.num;
@@ -5633,7 +5635,7 @@ export default function SweetieWorldApp() {
                       </div>
                     )}
 
-                    {/* STEP 6: DESCRIPTION */}
+                    {/* STEP 6: DESCRIPTION (MYANMAR & OPTIONAL ENGLISH) */}
                     {(uploadShowAll || uploadWizardStep === 6) && (
                       <div className="admin-5d-card p-5 space-y-4">
                         <div className="flex items-center justify-between border-b border-[#dce6f0] pb-2.5">
@@ -5642,13 +5644,32 @@ export default function SweetieWorldApp() {
                             {t.descPlaceholder}
                           </h4>
                         </div>
-                        <textarea
-                          value={newVideo.description || ''}
-                          onChange={e => setNewVideo({...newVideo, description: e.target.value})}
-                          placeholder={lang === 'en' ? 'Write drama synopsis / description...' : 'ဇာတ်လမ်းအကျဉ်း ရေးထည့်ပါ...'}
-                          className="admin-5d-input w-full p-3 text-sm"
-                          rows={4}
-                        />
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1.5">
+                              {lang === 'en' ? 'Description (Myanmar)' : 'အညွှန်း (မြန်မာ)'}
+                            </label>
+                            <textarea
+                              value={newVideo.description || ''}
+                              onChange={e => setNewVideo({...newVideo, description: e.target.value})}
+                              placeholder={lang === 'en' ? 'Write drama synopsis in Myanmar...' : 'ဇာတ်လမ်းအကျဉ်း (မြန်မာလို) ရေးထည့်ပါ...'}
+                              className="admin-5d-input w-full p-3 text-sm"
+                              rows={4}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#1e354d] mb-1.5">
+                              {lang === 'en' ? 'Description (English — Optional)' : 'အညွှန်း (English — Optional / English ပြောင်းကြည့်ချိန် ပြသမည်)'}
+                            </label>
+                            <textarea
+                              value={newVideo.description_en || ''}
+                              onChange={e => setNewVideo({...newVideo, description_en: e.target.value})}
+                              placeholder={lang === 'en' ? 'Write drama synopsis in English (optional)...' : 'Write drama synopsis in English (မထည့်ပါက မြန်မာအညွှန်းကို ပြန်ပြပေးမည်)...'}
+                              className="admin-5d-input w-full p-3 text-sm"
+                              rows={4}
+                            />
+                          </div>
+                        </div>
                       </div>
                     )}
 
@@ -6757,7 +6778,14 @@ export default function SweetieWorldApp() {
               </div>
               
               <div className="p-5 flex-1 overflow-y-auto custom-scrollbar flex flex-col bg-[#f4f8fb]">
-                 {selectedShow.description && <p className="text-sm text-[#334155] mb-4 leading-relaxed">{selectedShow.description}</p>}
+                 {(() => {
+                   const displayDesc = lang === 'en'
+                     ? (selectedShow.description_en?.trim() || selectedShow.description?.trim() || '')
+                     : (selectedShow.description?.trim() || selectedShow.description_en?.trim() || '');
+                   return displayDesc ? (
+                     <p className="text-sm text-[#334155] mb-4 leading-relaxed whitespace-pre-line">{displayDesc}</p>
+                   ) : null;
+                 })()}
                  <h3 className="text-lg font-bold text-[#0f2942] mb-4 border-l-4 border-[#0284c7] pl-3 leading-normal">{t.episodes}</h3>
                  {selectedShow.isLite && (
                    <div className="py-10 flex flex-col items-center justify-center text-[#0284c7] gap-2">
